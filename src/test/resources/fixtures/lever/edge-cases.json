@@ -1,0 +1,26 @@
+[
+  {
+    "id": "5eed0000-0000-4000-8000-000000000101",
+    "text": "Platform Engineer",
+    "categories": {
+      "location": "Remote - Canada",
+      "team": "Platform"
+    },
+    "createdAt": 1793000000000,
+    "description": "<div>Run <b>our</b> platform.</div>",
+    "lists": [],
+    "hostedUrl": "https://jobs.lever.co/examplelabs/5eed0000-0000-4000-8000-000000000101",
+    "applyUrl": "https://jobs.lever.co/examplelabs/5eed0000-0000-4000-8000-000000000101/apply",
+    "workplaceType": "remote",
+    "salaryRange": { "currency": "CAD", "interval": "per-year-salary" }
+  },
+  {
+    "id": "5eed0000-0000-4000-8000-000000000102",
+    "text": "Data Engineer",
+    "createdAt": null,
+    "descriptionPlain": "Pipelines.",
+    "hostedUrl": "https://jobs.lever.co/examplelabs/5eed0000-0000-4000-8000-000000000102",
+    "applyUrl": "https://jobs.lever.co/examplelabs/5eed0000-0000-4000-8000-000000000102/apply",
+    "workplaceType": "unspecified"
+  }
+]

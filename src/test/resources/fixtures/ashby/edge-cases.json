@@ -1,0 +1,63 @@
+{
+  "apiVersion": "1",
+  "jobs": [
+    {
+      "id": "a5b00000-0000-4000-8000-000000000101",
+      "title": "Unlisted Backend Engineer",
+      "department": "Engineering",
+      "team": "Core",
+      "employmentType": "FullTime",
+      "location": "Vancouver",
+      "secondaryLocations": [],
+      "publishedAt": "2026-11-01T00:00:00.000+00:00",
+      "isListed": false,
+      "isRemote": false,
+      "workplaceType": "OnSite",
+      "jobUrl": "https://jobs.ashbyhq.com/examplestartup/a5b00000-0000-4000-8000-000000000101",
+      "applyUrl": "https://jobs.ashbyhq.com/examplestartup/a5b00000-0000-4000-8000-000000000101/application",
+      "descriptionHtml": "<p>Hidden</p>",
+      "descriptionPlain": "Hidden",
+      "shouldDisplayCompensationOnJobPostings": true
+    },
+    {
+      "id": "a5b00000-0000-4000-8000-000000000102",
+      "title": "Hybrid Integration Engineer",
+      "department": null,
+      "team": "Integrations",
+      "employmentType": "PartTime",
+      "location": "Toronto",
+      "secondaryLocations": null,
+      "publishedAt": "2026-11-02T00:00:00.000+00:00",
+      "isListed": true,
+      "isRemote": false,
+      "workplaceType": "Hybrid",
+      "jobUrl": "https://jobs.ashbyhq.com/examplestartup/a5b00000-0000-4000-8000-000000000102",
+      "applyUrl": "https://jobs.ashbyhq.com/examplestartup/a5b00000-0000-4000-8000-000000000102/application",
+      "descriptionHtml": "<p>Connect <em>systems</em> &amp; partners.</p>",
+      "descriptionPlain": null,
+      "shouldDisplayCompensationOnJobPostings": false,
+      "compensation": {
+        "summaryComponents": [
+          { "compensationType": "Salary", "interval": "1 YEAR", "currencyCode": "CAD", "minValue": 100000, "maxValue": 120000 }
+        ]
+      }
+    },
+    {
+      "id": "a5b00000-0000-4000-8000-000000000103",
+      "title": "Remote Support Engineer",
+      "employmentType": "Contract",
+      "location": "Remote",
+      "publishedAt": "2026-11-03T00:00:00.000+00:00",
+      "isRemote": true,
+      "jobUrl": "https://jobs.ashbyhq.com/examplestartup/a5b00000-0000-4000-8000-000000000103",
+      "applyUrl": "https://jobs.ashbyhq.com/examplestartup/a5b00000-0000-4000-8000-000000000103/application",
+      "descriptionPlain": "Help customers.",
+      "compensation": {
+        "summaryComponents": [
+          { "compensationType": "EquityPercentage", "interval": "NONE", "currencyCode": null, "minValue": null, "maxValue": null },
+          { "compensationType": "Salary", "interval": "1 HOUR", "currencyCode": "USD", "minValue": 40, "maxValue": null }
+        ]
+      }
+    }
+  ]
+}

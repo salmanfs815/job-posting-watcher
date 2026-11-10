@@ -1,0 +1,44 @@
+{
+  "jobs": [
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/examplecorp/jobs/4000101",
+      "internal_job_id": 3000101,
+      "location": null,
+      "metadata": null,
+      "id": 4000101,
+      "updated_at": "2026-11-05T10:00:00-05:00",
+      "requisition_id": "201",
+      "title": "R&D Engineer — Platform",
+      "company_name": null,
+      "first_published": "not-a-date",
+      "language": "en",
+      "content": "&lt;p&gt;Tom &amp;amp; Jerry&amp;#39;s team&lt;/p&gt;&lt;script&gt;alert(1)&lt;/script&gt;&lt;ul&gt;&lt;li&gt;Java&lt;/li&gt;&lt;li&gt;Kafka&lt;/li&gt;&lt;/ul&gt;",
+      "departments": [],
+      "offices": []
+    },
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/examplecorp/jobs/4000102",
+      "internal_job_id": 3000102,
+      "location": { "name": "Hybrid - Vancouver; Hybrid - Toronto" },
+      "metadata": [],
+      "id": 4000102,
+      "updated_at": "2026-11-05T10:00:00-05:00",
+      "title": "Integration Engineer",
+      "company_name": "Example Corp",
+      "first_published": "2026-11-01T09:00:00-07:00",
+      "content": "",
+      "departments": [{ "id": 1, "name": "Engineering", "child_ids": [], "parent_id": null }],
+      "offices": []
+    },
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/examplecorp/jobs/4000103",
+      "id": 4000103,
+      "location": { "name": "Vancouver; Remote, Canada" },
+      "title": "Backend Developer",
+      "company_name": "Example Corp",
+      "content": null,
+      "departments": null
+    }
+  ],
+  "meta": { "total": 3 }
+}
