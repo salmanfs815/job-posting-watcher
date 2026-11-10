@@ -1,0 +1,19 @@
+target/
+*.class
+*.log
+
+# Local configuration and secrets
+.env
+watchlist.yml
+
+# IDEs
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/
+
+# OS
+.DS_Store
+Thumbs.db
