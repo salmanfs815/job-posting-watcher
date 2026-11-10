@@ -1,0 +1,92 @@
+# Defaults. Every value can be overridden by an environment variable using Spring's relaxed
+# binding, e.g. watcher.http.read-timeout -> WATCHER_HTTP_READ_TIMEOUT. See .env.example.
+
+spring:
+  application:
+    name: job-posting-watcher
+  main:
+    web-application-type: none
+    banner-mode: "off"
+  datasource:
+    url: jdbc:postgresql://localhost:5432/watcher
+    username: watcher
+    password: watcher
+    hikari:
+      # One connection holds the run lock for the whole run; the rest do the work.
+      maximum-pool-size: 4
+      minimum-idle: 1
+  flyway:
+    enabled: true
+  mail:
+    # Set SPRING_MAIL_HOST to enable SMTP. With Gmail: smtp.gmail.com, port 587, an app password,
+    # and the two STARTTLS properties below set to true.
+    port: 587
+    properties:
+      mail.smtp.connectiontimeout: 10000
+      mail.smtp.timeout: 20000
+      mail.smtp.writetimeout: 20000
+      mail.smtp.auth: ${WATCHER_SMTP_AUTH:false}
+      mail.smtp.starttls.enable: ${WATCHER_SMTP_STARTTLS:false}
+      mail.smtp.starttls.required: ${WATCHER_SMTP_STARTTLS:false}
+
+logging:
+  structured:
+    format:
+      # JSON lines with run_id on every line of a run. Set LOGGING_STRUCTURED_FORMAT_CONSOLE to an
+      # empty value for human-readable logs.
+      console: ecs
+  level:
+    root: INFO
+
+watcher:
+  mode: once                 # once | scheduled
+  runner-enabled: true
+  watchlist-path: watchlist.yml
+  lock-key: 7310001
+  targets:
+    source: yaml             # yaml | assistant (assistant arrives in Phase 2)
+  client:
+    name: job-posting-watcher
+    version: "@project.version@"
+    contact-url: https://github.com/salmanfs815/job-posting-watcher
+  http:
+    connect-timeout: 5s
+    read-timeout: 30s
+    max-attempts: 4          # per request, including the first try
+    retry-base-delay: 1s     # doubles per attempt, with jitter
+    retry-max-delay: 20s
+    max-retry-after: 60s     # a longer Retry-After fails the target for this run
+    min-request-interval: 1s # per host
+    circuit-breaker:
+      failure-rate-percent: 50
+      window-size: 10
+      minimum-calls: 6
+      open-duration: 60s
+  sources:
+    greenhouse:
+      base-url: https://boards-api.greenhouse.io
+    lever:
+      base-url: https://api.lever.co
+      eu-base-url: https://api.eu.lever.co
+      page-size: 100
+      max-pages: 50
+    ashby:
+      base-url: https://api.ashbyhq.com
+  dispatch:
+    backoff-base: 30s
+    backoff-cap: 1h
+    max-attempts: 8
+    jitter-factor: 0.2
+  retention:
+    closed-postings: 90d
+    delivered-outbox: 14d
+    runs: 90d
+  sinks:
+    email:
+      # enabled / to default to the values in the watchlist; set them here to override.
+      from: job-posting-watcher@localhost
+      subject-prefix: "[Job Watcher]"
+  schedule:
+    cron: "0 0 */3 * * *"    # scheduled mode only: every 3 hours
+    zone: UTC
+    run-on-startup: true
