@@ -1,0 +1,11 @@
+[(${total})] new [(${total == 1} ? 'posting' : 'postings')] at [(${companyCount})] [(${companyCount == 1} ? 'company' : 'companies')]
+New since the last run and matching your watchlist criteria.
+[# th:each="company : ${companies}"]
+== [(${company.name})] ([(${#lists.size(company.postings)})]) ==
+[# th:each="posting : ${company.postings}"]
+* [(${posting.title})][# th:if="${!#strings.isEmpty(posting.details)}"]
+  [(${posting.details})][/][# th:if="${posting.url != null}"]
+  [(${posting.url})][/]
+[/][/]
+--
+Sent by job-posting-watcher. Edit your watchlist to change what you receive.

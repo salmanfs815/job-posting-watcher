@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>New job postings</title>
+</head>
+<body style="margin:0;padding:0;background:#f4f5f7;font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1c2430;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f5f7;">
+  <tr>
+    <td align="center" style="padding:24px 12px;">
+      <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#ffffff;border-radius:8px;">
+        <tr>
+          <td style="padding:24px 28px 8px 28px;">
+            <h1 style="margin:0;font-size:20px;line-height:28px;">
+              <span th:text="${total}">3</span>
+              new <span th:text="${total == 1} ? 'posting' : 'postings'">postings</span>
+              at <span th:text="${companyCount}">2</span>
+              <span th:text="${companyCount == 1} ? 'company' : 'companies'">companies</span>
+            </h1>
+            <p style="margin:6px 0 0 0;font-size:13px;line-height:20px;color:#5b6675;">
+              New since the last run and matching your watchlist criteria.
+            </p>
+          </td>
+        </tr>
+        <tr th:each="company : ${companies}">
+          <td style="padding:16px 28px 4px 28px;">
+            <h2 style="margin:0 0 8px 0;padding-bottom:6px;border-bottom:1px solid #e3e6ea;font-size:15px;line-height:22px;">
+              <span th:text="${company.name}">Example Corp</span>
+              <span style="font-weight:normal;color:#5b6675;" th:text="'(' + ${#lists.size(company.postings)} + ')'">(2)</span>
+            </h2>
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+              <tr th:each="posting : ${company.postings}">
+                <td style="padding:6px 0;">
+                  <a th:if="${posting.url != null}" th:href="${posting.url}" th:text="${posting.title}"
+                     style="font-size:15px;line-height:22px;font-weight:600;color:#1657c9;text-decoration:none;">Senior Backend Engineer</a>
+                  <span th:if="${posting.url == null}" th:text="${posting.title}"
+                        style="font-size:15px;line-height:22px;font-weight:600;">Senior Backend Engineer</span>
+                  <div th:if="${!#strings.isEmpty(posting.details)}" th:text="${posting.details}"
+                       style="font-size:13px;line-height:20px;color:#5b6675;">Vancouver, BC · Hybrid · Engineering</div>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:20px 28px 24px 28px;font-size:12px;line-height:18px;color:#8490a0;">
+            Sent by job-posting-watcher. Edit your watchlist to change what you receive.
+          </td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+</table>
+</body>
+</html>
