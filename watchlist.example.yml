@@ -1,0 +1,29 @@
+# Standalone watchlist. Copy to watchlist.yml (git-ignored) and edit.
+#
+# The boards below are real, public job boards, verified on 2026-11-09, so the example produces
+# a digest out of the box. Replace them with the companies you care about. A company's board
+# token is the name in its careers URL:
+#   Greenhouse  https://job-boards.greenhouse.io/<token>
+#   Lever       https://jobs.lever.co/<token>      (EU-hosted boards: jobs.eu.lever.co, region: eu)
+#   Ashby       https://jobs.ashbyhq.com/<token>
+
+targets:
+  companyBoards:
+    - { platform: greenhouse, token: gitlab }
+    - { platform: lever, token: spotify, region: global, name: Spotify }
+    - { platform: ashby, token: ashby, name: Ashby }
+
+# Which new postings are worth an email. Updates and closures are never emailed.
+criteria:
+  includeKeywords: ["backend", "integration", "java", "platform"]  # any one; empty = all
+  excludeKeywords: ["intern", "staff"]   # checked against titles only
+  titleOnly: false                        # true = include keywords must be in the title
+  locations: ["Canada", "Remote"]         # any one, ignoring case and punctuation; empty = anywhere
+  remote: any                             # any | remote | hybrid | onsite
+
+sinks:
+  email:
+    enabled: true
+    to: you@example.com
+  assistant:
+    enabled: false   # integrated mode arrives in Phase 2

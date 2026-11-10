@@ -1,0 +1,58 @@
+# Local standalone stack: the watcher, PostgreSQL, and Mailpit to read the digest emails.
+#
+#   cp watchlist.example.yml watchlist.yml
+#   docker compose up --build        # first run; open http://localhost:8025 for the digest
+#   docker compose run --rm watcher  # another run
+#
+# The watcher runs once and exits (watcher.mode=once). Postgres and Mailpit keep running.
+
+name: job-posting-watcher
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: watcher
+      POSTGRES_USER: watcher
+      POSTGRES_PASSWORD: watcher
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U watcher -d watcher"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  mailpit:
+    image: axllent/mailpit:v1.33.1
+    ports:
+      - "127.0.0.1:8025:8025"   # web UI
+      - "127.0.0.1:1025:1025"   # SMTP
+
+  watcher:
+    build: .
+    image: job-posting-watcher:local
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./watchlist.yml:/config/watchlist.yml:ro
+    # Optional overrides (see .env.example). The values below take precedence.
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/watcher
+      SPRING_DATASOURCE_USERNAME: watcher
+      SPRING_DATASOURCE_PASSWORD: watcher
+      SPRING_MAIL_HOST: mailpit
+      SPRING_MAIL_PORT: "1025"
+      WATCHER_SINKS_EMAIL_FROM: watcher@localhost
+      # Shorter delivery backoff than the 30s default, so a retry is quick to demo locally.
+      WATCHER_DISPATCH_BACKOFF_BASE: 5s
+      WATCHER_MODE: ${WATCHER_MODE:-once}
+
+volumes:
+  postgres-data:
