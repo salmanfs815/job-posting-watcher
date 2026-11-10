@@ -79,6 +79,12 @@ To build and test without Docker Compose (Java 21; Docker is still needed for Te
 ./mvnw verify
 ```
 
+### Stack
+
+Java 21 · Spring Boot 4.1 (Spring Framework 7, Jackson 3), non-web · `RestClient` on the JDK
+HTTP client · Resilience4j · Spring JDBC `JdbcClient` + Flyway on PostgreSQL 17 · Spring Mail +
+Thymeleaf · JUnit 6, Testcontainers 2, WireMock, GreenMail, ArchUnit · Spotless, JaCoCo.
+
 ### Configuration reference
 
 Configuration lives in [`application.yml`](src/main/resources/application.yml) (validated at

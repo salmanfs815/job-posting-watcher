@@ -9,13 +9,13 @@ import ca.salmanfs.watcher.domain.CompanyBoard;
 import ca.salmanfs.watcher.domain.Platform;
 import ca.salmanfs.watcher.domain.Posting;
 import ca.salmanfs.watcher.domain.Region;
-import com.fasterxml.jackson.core.type.TypeReference;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.web.util.UriComponentsBuilder;
+import tools.jackson.core.type.TypeReference;
 
 /**
  * Reads a Lever board: {@code GET /v0/postings/{company}?mode=json&skip=..&limit=..}.

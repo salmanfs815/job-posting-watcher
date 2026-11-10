@@ -34,7 +34,6 @@ import ca.salmanfs.watcher.application.port.WatchTargetSource;
 import ca.salmanfs.watcher.application.port.WatchTargetStateRepository;
 import ca.salmanfs.watcher.domain.BackoffPolicy;
 import ca.salmanfs.watcher.domain.RetentionPolicy;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -51,6 +50,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.transaction.PlatformTransactionManager;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Wires the hexagon: the use cases are plain classes, and this is the only place that knows which
@@ -70,12 +70,12 @@ public class WatcherConfiguration {
   }
 
   @Bean
-  PostingRepository postingRepository(JdbcClient jdbc, ObjectMapper json) {
+  PostingRepository postingRepository(JdbcClient jdbc, JsonMapper json) {
     return new JdbcPostingRepository(jdbc, json);
   }
 
   @Bean
-  OutboxRepository outboxRepository(JdbcClient jdbc, ObjectMapper json) {
+  OutboxRepository outboxRepository(JdbcClient jdbc, JsonMapper json) {
     return new JdbcOutboxRepository(jdbc, json);
   }
 

@@ -10,13 +10,13 @@ import ca.salmanfs.watcher.application.port.FetchResult;
 import ca.salmanfs.watcher.domain.CompanyBoard;
 import ca.salmanfs.watcher.domain.Platform;
 import ca.salmanfs.watcher.domain.Posting;
-import com.fasterxml.jackson.core.type.TypeReference;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.web.util.UriComponentsBuilder;
+import tools.jackson.core.type.TypeReference;
 
 /**
  * Reads a Greenhouse job board: {@code GET /v1/boards/{token}/jobs?content=true}. The response

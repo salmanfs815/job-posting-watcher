@@ -8,8 +8,6 @@ import ca.salmanfs.watcher.domain.ContentHash;
 import ca.salmanfs.watcher.domain.KnownPosting;
 import ca.salmanfs.watcher.domain.Posting;
 import ca.salmanfs.watcher.domain.PostingKey;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.sql.Types;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -18,6 +16,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
 
 /** Postings in PostgreSQL, written with explicit SQL. */
 public final class JdbcPostingRepository implements PostingRepository {
@@ -58,9 +58,9 @@ public final class JdbcPostingRepository implements PostingRepository {
       """;
 
   private final JdbcClient jdbc;
-  private final ObjectMapper json;
+  private final JsonMapper json;
 
-  public JdbcPostingRepository(JdbcClient jdbc, ObjectMapper json) {
+  public JdbcPostingRepository(JdbcClient jdbc, JsonMapper json) {
     this.jdbc = jdbc;
     this.json = json;
   }
@@ -150,7 +150,7 @@ public final class JdbcPostingRepository implements PostingRepository {
   private String locationsJson(List<String> locations) {
     try {
       return json.writeValueAsString(locations);
-    } catch (JsonProcessingException e) {
+    } catch (JacksonException e) {
       throw new IllegalStateException("Cannot serialize posting locations", e);
     }
   }

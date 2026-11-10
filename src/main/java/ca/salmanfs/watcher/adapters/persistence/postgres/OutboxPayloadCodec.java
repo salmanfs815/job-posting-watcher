@@ -6,16 +6,16 @@ import ca.salmanfs.watcher.domain.ContentHash;
 import ca.salmanfs.watcher.domain.Posting;
 import ca.salmanfs.watcher.domain.PostingKey;
 import ca.salmanfs.watcher.domain.RemoteType;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Stores outbox events as JSON in the exact shape of an event in the shared watcher/assistant
@@ -23,9 +23,9 @@ import java.util.UUID;
  */
 final class OutboxPayloadCodec {
 
-  private final ObjectMapper json;
+  private final JsonMapper json;
 
-  OutboxPayloadCodec(ObjectMapper json) {
+  OutboxPayloadCodec(JsonMapper json) {
     this.json = json;
   }
 
@@ -47,7 +47,7 @@ final class OutboxPayloadCodec {
     }
     try {
       return json.writeValueAsString(root);
-    } catch (JsonProcessingException e) {
+    } catch (JacksonException e) {
       throw new IllegalStateException("Cannot serialize outbox event " + event.eventId(), e);
     }
   }
@@ -56,16 +56,16 @@ final class OutboxPayloadCodec {
     JsonNode root;
     try {
       root = json.readTree(payload);
-    } catch (JsonProcessingException e) {
+    } catch (JacksonException e) {
       throw new IllegalStateException("Outbox payload is not valid JSON", e);
     }
     JsonNode postingNode = root.path("posting");
-    PostingKey key = PostingKey.parse(postingNode.path("key").asText());
+    PostingKey key = PostingKey.parse(postingNode.path("key").asString());
     return new OutboxEvent(
-        UUID.fromString(root.path("eventId").asText()),
+        UUID.fromString(root.path("eventId").asString()),
         sink,
-        root.path("type").asText(),
-        Instant.parse(root.path("occurredAt").asText()),
+        root.path("type").asString(),
+        Instant.parse(root.path("occurredAt").asString()),
         key,
         postingNode.has("title") ? readPosting(key, postingNode) : null);
   }
@@ -99,7 +99,7 @@ final class OutboxPayloadCodec {
 
   private static Posting readPosting(PostingKey key, JsonNode node) {
     List<String> locations = new ArrayList<>();
-    node.path("locations").forEach(location -> locations.add(location.asText()));
+    node.path("locations").forEach(location -> locations.add(location.asString()));
     JsonNode pay = node.path("compensation");
     Compensation compensation =
         pay.isObject()
@@ -114,7 +114,7 @@ final class OutboxPayloadCodec {
         text(node, "company"),
         text(node, "title"),
         locations,
-        RemoteType.valueOf(node.path("remote").asText("unknown").toUpperCase(Locale.ROOT)),
+        RemoteType.valueOf(node.path("remote").asString("unknown").toUpperCase(Locale.ROOT)),
         text(node, "department"),
         text(node, "employmentType"),
         compensation,
@@ -123,14 +123,14 @@ final class OutboxPayloadCodec {
         text(node, "descriptionText"),
         instant(node, "publishedAt"),
         instant(node, "updatedAt"),
-        new ContentHash(node.path("contentHash").asText()));
+        new ContentHash(node.path("contentHash").asString()));
   }
 
   private static String text(JsonNode node, String field) {
-    return node.hasNonNull(field) ? node.get(field).asText() : null;
+    return node.hasNonNull(field) ? node.get(field).asString() : null;
   }
 
   private static Instant instant(JsonNode node, String field) {
-    return node.hasNonNull(field) ? Instant.parse(node.get(field).asText()) : null;
+    return node.hasNonNull(field) ? Instant.parse(node.get(field).asString()) : null;
   }
 }

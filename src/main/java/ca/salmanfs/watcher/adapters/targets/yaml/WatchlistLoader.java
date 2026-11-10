@@ -4,10 +4,6 @@ import ca.salmanfs.watcher.domain.CompanyBoard;
 import ca.salmanfs.watcher.domain.MatchCriteria;
 import ca.salmanfs.watcher.domain.Platform;
 import ca.salmanfs.watcher.domain.Region;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.dataformat.yaml.YAMLMapper;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -15,6 +11,9 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.dataformat.yaml.YAMLMapper;
 
 /**
  * Reads and validates {@code watchlist.yml}. Every problem is reported with the place in the file
@@ -22,7 +21,7 @@ import java.util.Map;
  */
 public final class WatchlistLoader {
 
-  private static final ObjectMapper YAML =
+  private static final YAMLMapper YAML =
       YAMLMapper.builder()
           // An unknown key is far more likely a typo than something to ignore.
           .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
@@ -55,7 +54,7 @@ public final class WatchlistLoader {
     WatchlistFile file;
     try {
       file = YAML.readValue(yaml, WatchlistFile.class);
-    } catch (JsonProcessingException e) {
+    } catch (JacksonException e) {
       throw new InvalidWatchlistException(
           "Watchlist " + source + " is not valid: " + e.getOriginalMessage(), e);
     }

@@ -15,7 +15,6 @@ import ca.salmanfs.watcher.domain.PostingKey;
 import ca.salmanfs.watcher.domain.Run;
 import ca.salmanfs.watcher.domain.RunStatus;
 import ca.salmanfs.watcher.domain.TestPostings;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -31,6 +30,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import tools.jackson.databind.json.JsonMapper;
 
 class PostgresRepositoriesIT {
 
@@ -38,7 +38,7 @@ class PostgresRepositoriesIT {
 
   private final DataSource dataSource = PostgresTestDatabase.dataSource();
   private final JdbcClient jdbc = JdbcClient.create(dataSource);
-  private final ObjectMapper json = new ObjectMapper();
+  private final JsonMapper json = JsonMapper.builder().build();
   private final JdbcPostingRepository postings = new JdbcPostingRepository(jdbc, json);
   private final JdbcOutboxRepository outbox = new JdbcOutboxRepository(jdbc, json);
   private final JdbcRunRepository runs = new JdbcRunRepository(jdbc);

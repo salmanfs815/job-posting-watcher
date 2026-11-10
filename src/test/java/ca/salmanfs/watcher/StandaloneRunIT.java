@@ -29,9 +29,9 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
  * A full standalone run: real Spring wiring, WireMock job boards, PostgreSQL in a container, and
@@ -42,7 +42,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 class StandaloneRunIT {
 
   @Container @ServiceConnection
-  static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>(PostgresTestDatabase.IMAGE);
+  static PostgreSQLContainer postgres = new PostgreSQLContainer(PostgresTestDatabase.IMAGE);
 
   @RegisterExtension
   static WireMockExtension boards =

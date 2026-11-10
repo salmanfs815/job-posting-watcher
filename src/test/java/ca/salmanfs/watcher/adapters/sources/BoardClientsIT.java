@@ -1,6 +1,7 @@
 package ca.salmanfs.watcher.adapters.sources;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.containing;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
@@ -75,11 +76,14 @@ class BoardClientsIT {
 
     assertThat(result.complete()).isTrue();
     assertThat(result.postings()).hasSize(4);
-    assertThat(result.etag()).isEqualTo("W/\"v1\"");
+    // The client asks for gzip; servers may mark the ETag of the compressed variant (WireMock's
+    // Jetty appends "--gzip"). It is stored exactly as sent, as conditional requests require.
+    assertThat(result.etag()).startsWith("W/\"v1");
     wm.verify(
         getRequestedFor(urlPathEqualTo(GH_PATH))
             .withHeader("User-Agent", equalTo(UA))
-            .withHeader("Accept", equalTo("application/json")));
+            .withHeader("Accept", equalTo("application/json"))
+            .withHeader("Accept-Encoding", containing("gzip")));
   }
 
   @Test

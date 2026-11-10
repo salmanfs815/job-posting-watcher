@@ -5,11 +5,11 @@ import static ca.salmanfs.watcher.adapters.persistence.postgres.Sql.ts;
 import ca.salmanfs.watcher.application.port.OutboxEntry;
 import ca.salmanfs.watcher.application.port.OutboxEvent;
 import ca.salmanfs.watcher.application.port.OutboxRepository;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.sql.Types;
 import java.time.Instant;
 import java.util.List;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import tools.jackson.databind.json.JsonMapper;
 
 /** The transactional outbox in PostgreSQL. */
 public final class JdbcOutboxRepository implements OutboxRepository {
@@ -19,7 +19,7 @@ public final class JdbcOutboxRepository implements OutboxRepository {
   private final JdbcClient jdbc;
   private final OutboxPayloadCodec codec;
 
-  public JdbcOutboxRepository(JdbcClient jdbc, ObjectMapper json) {
+  public JdbcOutboxRepository(JdbcClient jdbc, JsonMapper json) {
     this.jdbc = jdbc;
     this.codec = new OutboxPayloadCodec(json);
   }

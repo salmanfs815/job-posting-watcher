@@ -4,7 +4,7 @@ import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
 /**
@@ -15,7 +15,7 @@ public final class PostgresTestDatabase {
   /** Same major version as docker-compose.yml and Neon's default. */
   public static final DockerImageName IMAGE = DockerImageName.parse("postgres:17-alpine");
 
-  private static final PostgreSQLContainer<?> CONTAINER = new PostgreSQLContainer<>(IMAGE);
+  private static final PostgreSQLContainer CONTAINER = new PostgreSQLContainer(IMAGE);
   private static DataSource dataSource;
 
   private PostgresTestDatabase() {}

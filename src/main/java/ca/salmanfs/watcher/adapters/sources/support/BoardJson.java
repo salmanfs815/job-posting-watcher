@@ -1,19 +1,18 @@
 package ca.salmanfs.watcher.adapters.sources.support;
 
 import ca.salmanfs.watcher.application.port.BoardFetchException;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.json.JsonMapper;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.json.JsonMapper;
 
 /** JSON and timestamp parsing shared by the board clients. */
 public final class BoardJson {
 
-  private static final ObjectMapper MAPPER =
+  private static final JsonMapper MAPPER =
       JsonMapper.builder()
           // Boards add fields without notice; only the ones we map matter.
           .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
@@ -33,7 +32,7 @@ public final class BoardJson {
         throw new BoardFetchException(what + " returned an empty JSON document");
       }
       return value;
-    } catch (JsonProcessingException e) {
+    } catch (JacksonException e) {
       throw new BoardFetchException(
           what + " returned JSON this client does not understand: " + e.getOriginalMessage(), e);
     }
