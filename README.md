@@ -299,7 +299,7 @@ Free, images on GHCR, Terraform with HCP Terraform state. See
 ### Roadmap
 
 - **Phase 2:** OpenTelemetry tracing across the outbox gap; assistant watch-target source and
-  sink with service-to-service auth; contract tests; Terraform and GitHub Actions; first
+  sink with service-to-service auth; contract tests; Terraform and release workflows; first
   scheduled cloud run.
 - **Phase 3:** metrics and a provisioned Grafana dashboard; conditional requests (ETags);
   tuning notes; final README with screenshot and demo script; remaining ADRs.
