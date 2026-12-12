@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # ---- Build: compile and package the Spring Boot jar ----
-FROM eclipse-temurin:21.0.13_9-jdk-alpine AS build
+FROM eclipse-temurin:24.0.2_12-jdk-alpine AS build
 WORKDIR /workspace
 
 # Resolve dependencies first so they are cached until the POM changes.
@@ -17,7 +17,7 @@ RUN java -Djarmode=tools -jar target/job-posting-watcher-*.jar extract --layers 
       --destination target/extracted
 
 # ---- Run: small JRE image, non-root ----
-FROM eclipse-temurin:21.0.13_9-jre-alpine
+FROM eclipse-temurin:24.0.2_12-jre-alpine
 WORKDIR /app
 
 RUN addgroup -S watcher && adduser -S -G watcher -H -s /sbin/nologin watcher
