@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: Build, test, coverage, image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      # mvnw is committed without the executable bit; restore it for the runner.
+      # Remove once the mode fix lands in the repo (see linked issue).
+      - name: Make Maven wrapper executable
+        run: chmod +x mvnw
+
+      # Spotless check, unit tests (surefire), integration tests (failsafe +
+      # Testcontainers; Docker is available on GitHub-hosted runners) and the
+      # JaCoCo coverage gate are all bound to the verify lifecycle in pom.xml.
+      - name: Verify
+        run: ./mvnw -B verify
+
+      - name: Upload coverage report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: jacoco-report
+          path: target/site/jacoco/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      # Build only; publishing the image is Phase 2 (release workflow).
+      - name: Build Docker image
+        run: docker build --tag job-posting-watcher:ci .
