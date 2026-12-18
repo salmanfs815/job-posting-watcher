@@ -26,7 +26,7 @@
     <resilience4j.version>2.4.0</resilience4j.version>
     <jsoup.version>1.24.1</jsoup.version>
     <wiremock.version>3.13.2</wiremock.version>
-    <greenmail.version>2.1.17</greenmail.version>
+    <greenmail.version>2.1.18</greenmail.version>
     <archunit.version>1.5.1</archunit.version>
     <spotless.version>3.12.0</spotless.version>
     <jacoco.version>0.8.16</jacoco.version>
