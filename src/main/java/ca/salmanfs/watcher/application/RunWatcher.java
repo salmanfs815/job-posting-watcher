@@ -4,6 +4,7 @@ import ca.salmanfs.watcher.application.port.Clock;
 import ca.salmanfs.watcher.application.port.OutboxRepository;
 import ca.salmanfs.watcher.application.port.RunLock;
 import ca.salmanfs.watcher.application.port.RunRepository;
+import ca.salmanfs.watcher.application.port.Tracer;
 import ca.salmanfs.watcher.application.port.WatchTargetSource;
 import ca.salmanfs.watcher.domain.CompanyBoard;
 import ca.salmanfs.watcher.domain.Run;
@@ -36,6 +37,28 @@ public final class RunWatcher {
   private final RunRepository runs;
   private final OutboxRepository outbox;
   private final Clock clock;
+  private final Tracer tracer;
+
+  public RunWatcher(
+      RunLock runLock,
+      WatchTargetSource targetSource,
+      IngestTarget ingestTarget,
+      DispatchOutbox dispatchOutbox,
+      PruneData pruneData,
+      RunRepository runs,
+      OutboxRepository outbox,
+      Clock clock,
+      Tracer tracer) {
+    this.runLock = runLock;
+    this.targetSource = targetSource;
+    this.ingestTarget = ingestTarget;
+    this.dispatchOutbox = dispatchOutbox;
+    this.pruneData = pruneData;
+    this.runs = runs;
+    this.outbox = outbox;
+    this.clock = clock;
+    this.tracer = tracer;
+  }
 
   public RunWatcher(
       RunLock runLock,
@@ -46,14 +69,16 @@ public final class RunWatcher {
       RunRepository runs,
       OutboxRepository outbox,
       Clock clock) {
-    this.runLock = runLock;
-    this.targetSource = targetSource;
-    this.ingestTarget = ingestTarget;
-    this.dispatchOutbox = dispatchOutbox;
-    this.pruneData = pruneData;
-    this.runs = runs;
-    this.outbox = outbox;
-    this.clock = clock;
+    this(
+        runLock,
+        targetSource,
+        ingestTarget,
+        dispatchOutbox,
+        pruneData,
+        runs,
+        outbox,
+        clock,
+        Tracer.NOOP);
   }
 
   /**
@@ -70,8 +95,31 @@ public final class RunWatcher {
         log.info("Another watcher run is in progress; exiting without doing anything");
         return Run.skipped(runId, clock.now(), mode);
       }
-      try (RunLock.Held held = lock.get()) {
-        return execute(runId, mode);
+      try (RunLock.Held held = lock.get();
+          Tracer.Span span =
+              tracer.start(
+                  "watcher.run",
+                  Map.of("run.id", runId.toString(), "run.mode", mode),
+                  java.util.List.of())) {
+        if (span.traceId() != null) {
+          MDC.put("trace_id", span.traceId());
+          MDC.put("span_id", span.spanId());
+        }
+        try {
+          Run run = execute(runId, mode);
+          span.attribute("run.status", run.status().name());
+          span.attribute("targets.attempted", run.targetsAttempted());
+          span.attribute("targets.failed", run.targetsFailed());
+          span.attribute("postings.created", run.postingsCreated());
+          span.attribute("postings.updated", run.postingsUpdated());
+          span.attribute("postings.closed", run.postingsClosed());
+          span.attribute("outbox.delivered", run.outboxDelivered());
+          span.attribute("outbox.failed", run.outboxFailed());
+          return run;
+        } finally {
+          MDC.remove("trace_id");
+          MDC.remove("span_id");
+        }
       }
     } finally {
       MDC.remove(RUN_ID);
@@ -142,8 +190,9 @@ public final class RunWatcher {
       log.debug("Could not count pending outbox rows", e);
     }
     log.info(
-        "Run summary: status={} mode={} durationMs={} targets={}/{} ok ({} failed) "
-            + "postings created={} updated={} closed={} outbox delivered={} failed={} retrying={} pending={}",
+        "Run summary: status={} mode={} durationMs={} targets={}/{} ok ({} failed) postings"
+            + " created={} updated={} closed={} outbox delivered={} failed={} retrying={}"
+            + " pending={}",
         run.status(),
         run.mode(),
         java.time.Duration.between(run.startedAt(), run.finishedAt()).toMillis(),

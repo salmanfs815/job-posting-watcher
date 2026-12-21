@@ -161,6 +161,15 @@ final class InMemory {
     }
 
     @Override
+    public void markSuppressed(long id, int attempts, Instant suppressedAt, String reason) {
+      Row row = row(id);
+      row.status = "SUPPRESSED";
+      row.attempts = attempts;
+      row.deliveredAt = suppressedAt;
+      row.lastError = reason;
+    }
+
+    @Override
     public void markFailed(long id, int attempts, String error) {
       Row row = row(id);
       row.status = "FAILED";

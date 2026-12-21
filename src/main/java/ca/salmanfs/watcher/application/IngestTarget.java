@@ -7,6 +7,7 @@ import ca.salmanfs.watcher.application.port.OutboxEvent;
 import ca.salmanfs.watcher.application.port.OutboxRepository;
 import ca.salmanfs.watcher.application.port.PostingRepository;
 import ca.salmanfs.watcher.application.port.Sink;
+import ca.salmanfs.watcher.application.port.Tracer;
 import ca.salmanfs.watcher.application.port.UnitOfWork;
 import ca.salmanfs.watcher.application.port.WatchTargetStateRepository;
 import ca.salmanfs.watcher.domain.ChangeDetector;
@@ -43,6 +44,26 @@ public final class IngestTarget {
   private final UnitOfWork unitOfWork;
   private final List<Sink> sinks;
   private final Clock clock;
+  private final Tracer tracer;
+
+  public IngestTarget(
+      List<CompanyBoardClient> clients,
+      PostingRepository postings,
+      OutboxRepository outbox,
+      WatchTargetStateRepository targetStates,
+      UnitOfWork unitOfWork,
+      List<Sink> sinks,
+      Clock clock,
+      Tracer tracer) {
+    clients.forEach(client -> this.clients.put(client.platform(), client));
+    this.postings = postings;
+    this.outbox = outbox;
+    this.targetStates = targetStates;
+    this.unitOfWork = unitOfWork;
+    this.sinks = List.copyOf(sinks);
+    this.clock = clock;
+    this.tracer = tracer;
+  }
 
   public IngestTarget(
       List<CompanyBoardClient> clients,
@@ -52,16 +73,20 @@ public final class IngestTarget {
       UnitOfWork unitOfWork,
       List<Sink> sinks,
       Clock clock) {
-    clients.forEach(client -> this.clients.put(client.platform(), client));
-    this.postings = postings;
-    this.outbox = outbox;
-    this.targetStates = targetStates;
-    this.unitOfWork = unitOfWork;
-    this.sinks = List.copyOf(sinks);
-    this.clock = clock;
+    this(clients, postings, outbox, targetStates, unitOfWork, sinks, clock, Tracer.NOOP);
   }
 
   public TargetResult ingest(CompanyBoard board) {
+    try (Tracer.Span span =
+        tracer.start(
+            "watcher.target",
+            Map.of("board.platform", board.platform().id(), "board.token", board.token()),
+            List.of())) {
+      return ingestTraced(board, span);
+    }
+  }
+
+  private TargetResult ingestTraced(CompanyBoard board, Tracer.Span span) {
     try {
       CompanyBoardClient client = clients.get(board.platform());
       if (client == null) {
@@ -69,7 +94,9 @@ public final class IngestTarget {
       }
       // The fetch runs outside the transaction: no database connection is held during HTTP calls.
       FetchResult fetched = client.fetch(board);
-      TargetResult result = unitOfWork.inTransaction(() -> apply(board, fetched));
+      span.attribute("fetch.posting_count", fetched.postings().size());
+      span.attribute("fetch.complete", fetched.complete());
+      TargetResult result = unitOfWork.inTransaction(() -> apply(board, fetched, span));
       log.info(
           "Ingested {}: fetched={} created={} updated={} closed={} closureChecked={}",
           board.targetKey(),
@@ -80,6 +107,7 @@ public final class IngestTarget {
           result.closureChecked());
       return result;
     } catch (RuntimeException e) {
+      span.error(e);
       String error = describe(e);
       log.warn(
           "Target {} failed for this run; closure detection skipped: {}", board.targetKey(), error);
@@ -88,7 +116,7 @@ public final class IngestTarget {
     }
   }
 
-  private TargetResult apply(CompanyBoard board, FetchResult fetched) {
+  private TargetResult apply(CompanyBoard board, FetchResult fetched, Tracer.Span span) {
     Instant now = clock.now();
     Map<PostingKey, KnownPosting> known = postings.findKnownByTarget(board.targetKey());
     List<PostingChange> changes =
@@ -114,7 +142,17 @@ public final class IngestTarget {
       }
       for (Sink sink : sinks) {
         if (sink.accepts(change)) {
-          outbox.add(OutboxEvent.of(UUID.randomUUID(), sink.name(), change, now), null);
+          OutboxEvent event = OutboxEvent.of(UUID.randomUUID(), sink.name(), change, now);
+          // The creating run's traceparent travels with the row: dispatch may happen in a later
+          // run, and the dispatch span links back to this trace (ADR 0008).
+          outbox.add(event, tracer.currentTraceparent());
+          span.event(
+              "posting.change",
+              Map.of(
+                  "posting.key", change.key().value(),
+                  "change.type", change.type(),
+                  "event.id", event.eventId().toString(),
+                  "sink", sink.name()));
         }
       }
     }

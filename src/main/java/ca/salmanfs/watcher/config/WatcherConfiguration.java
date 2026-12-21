@@ -6,18 +6,22 @@ import ca.salmanfs.watcher.adapters.persistence.postgres.JdbcRunRepository;
 import ca.salmanfs.watcher.adapters.persistence.postgres.JdbcWatchTargetStateRepository;
 import ca.salmanfs.watcher.adapters.persistence.postgres.PostgresRunLock;
 import ca.salmanfs.watcher.adapters.persistence.postgres.SpringUnitOfWork;
+import ca.salmanfs.watcher.adapters.sinks.assistant.AssistantSink;
 import ca.salmanfs.watcher.adapters.sinks.email.DigestRenderer;
 import ca.salmanfs.watcher.adapters.sinks.email.EmailDigestSink;
 import ca.salmanfs.watcher.adapters.sinks.email.EmailSettings;
 import ca.salmanfs.watcher.adapters.sources.ashby.AshbyBoardClient;
 import ca.salmanfs.watcher.adapters.sources.greenhouse.GreenhouseBoardClient;
 import ca.salmanfs.watcher.adapters.sources.lever.LeverBoardClient;
+import ca.salmanfs.watcher.adapters.sources.support.AssistantHttpClient;
 import ca.salmanfs.watcher.adapters.sources.support.BoardHttpClient;
 import ca.salmanfs.watcher.adapters.sources.support.HttpSettings;
+import ca.salmanfs.watcher.adapters.targets.assistant.AssistantWatchTargetSource;
 import ca.salmanfs.watcher.adapters.targets.yaml.InvalidWatchlistException;
 import ca.salmanfs.watcher.adapters.targets.yaml.Watchlist;
 import ca.salmanfs.watcher.adapters.targets.yaml.WatchlistLoader;
 import ca.salmanfs.watcher.adapters.targets.yaml.YamlWatchTargetSource;
+import ca.salmanfs.watcher.adapters.telemetry.otel.OtelTracer;
 import ca.salmanfs.watcher.application.DispatchOutbox;
 import ca.salmanfs.watcher.application.IngestTarget;
 import ca.salmanfs.watcher.application.PruneData;
@@ -67,6 +71,41 @@ public class WatcherConfiguration {
   @ConditionalOnMissingBean
   Clock clock() {
     return Instant::now;
+  }
+
+  /** Closed (flushed) when the context closes, before the short-lived process exits. */
+  @Bean(destroyMethod = "close")
+  OtelTracer otelTracer(WatcherProperties properties) {
+    WatcherProperties.Telemetry telemetry = properties.telemetry();
+    return new OtelTracer(telemetry.serviceName(), telemetry.otlpEndpoint());
+  }
+
+  @Bean
+  AssistantHttpClient assistantHttpClient(
+      WatcherProperties properties, OtelTracer tracer, Clock clock) {
+    WatcherProperties.Assistant assistant = properties.assistant();
+    String baseUrl = assistant.baseUrl() == null ? "" : assistant.baseUrl().strip();
+    return new AssistantHttpClient(
+        baseUrl.isEmpty() ? "http://localhost:8000" : baseUrl,
+        assistant.hmacSecret() == null ? "" : assistant.hmacSecret(),
+        properties.http().connectTimeout(),
+        properties.http().readTimeout(),
+        properties.client().userAgent(),
+        tracer,
+        clock);
+  }
+
+  private void requireAssistantConfigured(WatcherProperties properties, String feature) {
+    WatcherProperties.Assistant assistant = properties.assistant();
+    if (assistant.baseUrl() == null
+        || assistant.baseUrl().isBlank()
+        || assistant.hmacSecret() == null
+        || assistant.hmacSecret().isBlank()) {
+      throw new InvalidConfigurationException(
+          feature + " needs the assistant connection configured.",
+          "Set WATCHER_ASSISTANT_BASE_URL and WATCHER_ASSISTANT_HMAC_SECRET (the secret must"
+              + " match the assistant's).");
+    }
   }
 
   @Bean
@@ -162,15 +201,17 @@ public class WatcherConfiguration {
   }
 
   @Bean
-  WatchTargetSource watchTargetSource(WatcherProperties properties, Watchlist watchlist) {
+  WatchTargetSource watchTargetSource(
+      WatcherProperties properties,
+      Watchlist watchlist,
+      AssistantHttpClient assistantClient,
+      JsonMapper json) {
     return switch (properties.targets().source()) {
       case YAML -> new YamlWatchTargetSource(watchlist);
-      case ASSISTANT ->
-          throw new InvalidConfigurationException(
-              "watcher.targets.source=assistant is not available yet: the assistant watch-target"
-                  + " source arrives with integrated mode (Phase 2).",
-              "Set watcher.targets.source=yaml (WATCHER_TARGETS_SOURCE=yaml) and provide a"
-                  + " watchlist file.");
+      case ASSISTANT -> {
+        requireAssistantConfigured(properties, "watcher.targets.source=assistant");
+        yield new AssistantWatchTargetSource(assistantClient, json);
+      }
     };
   }
 
@@ -180,7 +221,9 @@ public class WatcherConfiguration {
   EnabledSinks enabledSinks(
       WatcherProperties properties,
       Watchlist watchlist,
-      ObjectProvider<JavaMailSender> mailSender) {
+      ObjectProvider<JavaMailSender> mailSender,
+      AssistantHttpClient assistantClient,
+      JsonMapper json) {
     List<Sink> sinks = new ArrayList<>();
 
     WatcherProperties.EmailSink email = properties.sinks().email();
@@ -205,7 +248,8 @@ public class WatcherConfiguration {
               sender,
               new DigestRenderer(),
               watchlist.criteria(),
-              new EmailSettings(email.from(), to.strip(), email.subjectPrefix())));
+              new EmailSettings(
+                  email.from(), to.strip(), email.subjectPrefix(), email.digestCap())));
     }
 
     Boolean assistantOverride = properties.sinks().assistant().enabled();
@@ -214,11 +258,8 @@ public class WatcherConfiguration {
             ? assistantOverride
             : Boolean.TRUE.equals(watchlist.assistantEnabled());
     if (assistantEnabled) {
-      throw new InvalidConfigurationException(
-          "The assistant sink is enabled but not available yet: it arrives with integrated mode"
-              + " (Phase 2).",
-          "Set sinks.assistant.enabled to false in the watchlist"
-              + " (or WATCHER_SINKS_ASSISTANT_ENABLED=false).");
+      requireAssistantConfigured(properties, "The assistant sink");
+      sinks.add(new AssistantSink(assistantClient, json));
     }
 
     if (sinks.isEmpty()) {
@@ -237,9 +278,10 @@ public class WatcherConfiguration {
       WatchTargetStateRepository targetStates,
       UnitOfWork unitOfWork,
       EnabledSinks sinks,
-      Clock clock) {
+      Clock clock,
+      OtelTracer tracer) {
     return new IngestTarget(
-        clients, postings, outbox, targetStates, unitOfWork, sinks.sinks(), clock);
+        clients, postings, outbox, targetStates, unitOfWork, sinks.sinks(), clock, tracer);
   }
 
   @Bean
@@ -248,7 +290,8 @@ public class WatcherConfiguration {
       OutboxRepository outbox,
       UnitOfWork unitOfWork,
       WatcherProperties properties,
-      Clock clock) {
+      Clock clock,
+      OtelTracer tracer) {
     WatcherProperties.Dispatch dispatch = properties.dispatch();
     BackoffPolicy backoff;
     try {
@@ -270,7 +313,8 @@ public class WatcherConfiguration {
         unitOfWork,
         backoff,
         clock,
-        () -> ThreadLocalRandom.current().nextDouble());
+        () -> ThreadLocalRandom.current().nextDouble(),
+        tracer);
   }
 
   @Bean
@@ -299,8 +343,17 @@ public class WatcherConfiguration {
       PruneData pruneData,
       RunRepository runs,
       OutboxRepository outbox,
-      Clock clock) {
+      Clock clock,
+      OtelTracer tracer) {
     return new RunWatcher(
-        runLock, targetSource, ingestTarget, dispatchOutbox, pruneData, runs, outbox, clock);
+        runLock,
+        targetSource,
+        ingestTarget,
+        dispatchOutbox,
+        pruneData,
+        runs,
+        outbox,
+        clock,
+        tracer);
   }
 }

@@ -15,10 +15,11 @@ targets:
 
 # Which new postings are worth an email. Updates and closures are never emailed.
 criteria:
-  includeKeywords: ["backend", "integration", "java", "platform"]  # any one; empty = all
-  excludeKeywords: ["intern", "staff"]   # checked against titles only
+  # Deliberately wide so a first run reliably produces a digest; narrow these to your taste.
+  includeKeywords: ["backend", "integration", "java", "platform", "software", "engineer", "developer", "data", "cloud", "api"]  # any one; empty = all
+  excludeKeywords: ["intern"]             # checked against titles only
   titleOnly: false                        # true = include keywords must be in the title
-  locations: ["Canada", "Remote"]         # any one, ignoring case and punctuation; empty = anywhere
+  locations: []                           # any one, ignoring case and punctuation; empty = anywhere
   remote: any                             # any | remote | hybrid | onsite
 
 sinks:
@@ -26,4 +27,4 @@ sinks:
     enabled: true
     to: you@example.com
   assistant:
-    enabled: false   # integrated mode arrives in Phase 2
+    enabled: false   # integrated mode: also set WATCHER_ASSISTANT_BASE_URL + WATCHER_ASSISTANT_HMAC_SECRET

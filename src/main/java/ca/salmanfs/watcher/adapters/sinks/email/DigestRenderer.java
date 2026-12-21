@@ -32,11 +32,20 @@ public final class DigestRenderer {
   }
 
   public Rendered render(List<Posting> postings, String subjectPrefix) {
+    return render(postings, subjectPrefix, 0);
+  }
+
+  /**
+   * @param heldBack older pending postings suppressed by the digest cap; noted in the digest so the
+   *     reader knows the list was trimmed, not exhaustive
+   */
+  public Rendered render(List<Posting> postings, String subjectPrefix, int heldBack) {
     List<Map<String, Object>> companies = groupByCompany(postings);
     Context context = new Context(Locale.ENGLISH);
     context.setVariable("total", postings.size());
     context.setVariable("companyCount", companies.size());
     context.setVariable("companies", companies);
+    context.setVariable("heldBack", heldBack);
 
     String subject =
         "%s %d new %s at %d %s"

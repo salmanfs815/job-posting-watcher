@@ -1,0 +1,17 @@
+{
+  "name": "POST /internal/postings:batch (echoes every eventId as applied)",
+  "request": {
+    "method": "POST",
+    "urlPath": "/internal/postings:batch"
+  },
+  "response": {
+    "body": "{\"results\": [{{#each (jsonPath request.body '$.events')}}{\"eventId\": \"{{this.eventId}}\", \"status\": \"applied\", \"error\": null}{{#unless @last}},{{/unless}}{{/each}}]}",
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "status": 200,
+    "transformers": [
+      "response-template"
+    ]
+  }
+}

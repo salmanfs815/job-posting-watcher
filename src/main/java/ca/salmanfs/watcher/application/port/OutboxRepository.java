@@ -22,9 +22,12 @@ public interface OutboxRepository {
 
   void markFailed(long id, int attempts, String error);
 
+  /** Ends a row as deliberately not delivered (digest cap), keeping the reason on the row. */
+  void markSuppressed(long id, int attempts, Instant suppressedAt, String reason);
+
   /** Rows still waiting for delivery, across all sinks. */
   int countPending();
 
-  /** Deletes rows delivered before the cutoff; returns how many were removed. */
+  /** Deletes rows delivered or suppressed before the cutoff; returns how many were removed. */
   int deleteDeliveredBefore(Instant cutoff);
 }

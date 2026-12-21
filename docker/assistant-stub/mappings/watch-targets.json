@@ -1,0 +1,22 @@
+{
+  "name": "GET /internal/watch-targets",
+  "request": {
+    "method": "GET",
+    "urlPath": "/internal/watch-targets"
+  },
+  "response": {
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "companyBoards": [
+        {
+          "platform": "greenhouse",
+          "region": "global",
+          "token": "gitlab"
+        }
+      ]
+    },
+    "status": 200
+  }
+}

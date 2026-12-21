@@ -5,6 +5,21 @@
 #   docker compose run --rm watcher  # another run
 #
 # The watcher runs once and exits (watcher.mode=once). Postgres and Mailpit keep running.
+#
+# Optional profiles (the default stack above is unchanged). Each adds a watcher variant that
+# extends the base service with extra environment, so name the variant service explicitly -
+# a bare `up` with a profile would also start the plain watcher:
+#
+#   Observability (Grafana + Tempo/Loki/Prometheus + OTel collector in one container;
+#   traces at http://localhost:3000):
+#     docker compose --profile observability up --build otel-lgtm mailpit watcher-otel
+#
+#   Integrated mode against a WireMock stub of the assistant (no watchlist.yml needed;
+#   inspect what was pushed at http://localhost:8089/__admin/requests):
+#     docker compose --profile assistant-stub up --build assistant-stub watcher-assistant-stub
+#
+# The two profiles are alternatives; combining them needs the other profile's variables in
+# .env (see .env.example).
 
 name: job-posting-watcher
 
@@ -53,6 +68,60 @@ services:
       # Shorter delivery backoff than the 30s default, so a retry is quick to demo locally.
       WATCHER_DISPATCH_BACKOFF_BASE: 5s
       WATCHER_MODE: ${WATCHER_MODE:-once}
+
+  # ---- Profile: observability -------------------------------------------------------------
+  # Grafana's all-in-one OpenTelemetry backend (Grafana, Tempo, Loki, Prometheus and an OTel
+  # collector). Local only; nothing like this runs in Azure ($0 constraint).
+  otel-lgtm:
+    image: grafana/otel-lgtm:latest
+    profiles: ["observability"]
+    ports:
+      - "127.0.0.1:3000:3000"   # Grafana UI
+      - "127.0.0.1:4317:4317"   # OTLP/gRPC
+      - "127.0.0.1:4318:4318"   # OTLP/HTTP
+
+  watcher-otel:
+    extends: watcher
+    profiles: ["observability"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      otel-lgtm:
+        condition: service_started
+    environment:
+      # OTLP/HTTP; the app appends /v1/traces. Overrides anything in .env.
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-lgtm:4318
+      OTEL_SERVICE_NAME: job-posting-watcher
+
+  # ---- Profile: assistant-stub ------------------------------------------------------------
+  # WireMock stand-in for the assistant's /internal/* API (mappings and caveats in
+  # docker/assistant-stub/). HMAC signatures are not verified by the stub.
+  assistant-stub:
+    image: wiremock/wiremock:latest
+    profiles: ["assistant-stub"]
+    ports:
+      - "127.0.0.1:8089:8080"   # stub API + /__admin request journal
+    volumes:
+      - ./docker/assistant-stub/mappings:/home/wiremock/mappings:ro
+
+  watcher-assistant-stub:
+    extends: watcher
+    profiles: ["assistant-stub"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      assistant-stub:
+        condition: service_started
+    environment:
+      # Integrated mode against the stub: targets from the assistant, results pushed back.
+      # The base service's watchlist volume is still mounted but unused in this mode.
+      WATCHER_TARGETS_SOURCE: assistant
+      WATCHER_SINKS_ASSISTANT_ENABLED: "true"
+      WATCHER_ASSISTANT_BASE_URL: http://assistant-stub:8080
+      # Dummy value: the stub does not verify signatures. Never a real secret.
+      WATCHER_ASSISTANT_HMAC_SECRET: local-stub-secret
+      # Only the assistant sink, so the run demonstrates integrated mode on its own.
+      WATCHER_SINKS_EMAIL_ENABLED: "false"
 
 volumes:
   postgres-data:
