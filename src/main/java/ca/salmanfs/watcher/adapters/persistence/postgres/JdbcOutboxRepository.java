@@ -104,6 +104,18 @@ public final class JdbcOutboxRepository implements OutboxRepository {
   }
 
   @Override
+  public void markSuppressed(long id, int attempts, Instant suppressedAt, String reason) {
+    jdbc.sql(
+            "UPDATE outbox SET status = 'SUPPRESSED', attempts = :attempts,"
+                + " delivered_at = :suppressedAt, last_error = :reason WHERE id = :id")
+        .param("attempts", attempts)
+        .param("suppressedAt", ts(suppressedAt), Types.TIMESTAMP_WITH_TIMEZONE)
+        .param("reason", truncate(reason), Types.VARCHAR)
+        .param("id", id)
+        .update();
+  }
+
+  @Override
   public int countPending() {
     return jdbc.sql("SELECT count(*) FROM outbox WHERE status = 'PENDING'")
         .query(Integer.class)
@@ -112,7 +124,9 @@ public final class JdbcOutboxRepository implements OutboxRepository {
 
   @Override
   public int deleteDeliveredBefore(Instant cutoff) {
-    return jdbc.sql("DELETE FROM outbox WHERE status = 'DELIVERED' AND delivered_at < :cutoff")
+    return jdbc.sql(
+            "DELETE FROM outbox WHERE status IN ('DELIVERED', 'SUPPRESSED') AND delivered_at <"
+                + " :cutoff")
         .param("cutoff", ts(cutoff), Types.TIMESTAMP_WITH_TIMEZONE)
         .update();
   }

@@ -16,8 +16,11 @@ engineers who want a compact, tested example of enterprise integration patterns 
 and Spring Boot: idempotency, partial-failure isolation, retries with backoff, circuit breakers
 and the transactional outbox.
 
-> Status: **Phase 1 (standalone watcher, local)** is complete. Integrated mode, cloud deployment
-> and OpenTelemetry tracing are Phase 2; dashboards and hardening are Phase 3.
+> Status: **Phase 2 (integration and cloud)** is implemented: assistant watch-target source and
+> sink with HMAC auth, contract tests, OpenTelemetry tracing across the outbox gap, Terraform for
+> the Container Apps job, and GHCR release workflows. The first scheduled cloud run follows the
+> one-time setup in [`infra/azure/README.md`](infra/azure/README.md). Dashboards and hardening are
+> Phase 3.
 
 <!-- A screenshot of the digest email will be added in Phase 3 (docs/images/digest.png). -->
 
@@ -96,12 +99,14 @@ watchlist file. Every property can be overridden by an environment variable;
 |---|---|---|
 | `watcher.mode` | `once` | `once`: one run, then exit (for an external scheduler). `scheduled`: stay up and run on `watcher.schedule.cron`. |
 | `watcher.watchlist-path` | `watchlist.yml` | The standalone watchlist ([format](watchlist.example.yml)). |
-| `watcher.targets.source` | `yaml` | Where boards come from. `assistant` arrives in Phase 2. |
+| `watcher.targets.source` | `yaml` | Where boards come from: the watchlist, or `assistant` (the union of boards its users watch). |
 | `watcher.schedule.cron` | `0 0 */3 * * *` | Scheduled mode: every 3 hours. |
 | `watcher.http.*` | see `.env.example` | Timeouts, retries, per-host rate limit and circuit breaker for job-board calls. |
 | `watcher.dispatch.*` | 30s base, 1h cap, 8 attempts | Outbox delivery backoff. |
 | `watcher.retention.*` | 90d / 14d / 90d | Closed postings / delivered outbox rows / runs. |
-| `watcher.sinks.email.*` | from the watchlist | Recipient, sender and subject prefix of the digest. |
+| `watcher.sinks.email.*` | from the watchlist | Recipient, sender, subject prefix, and `digest-cap` (default 10 most recent; older pending postings are suppressed with the reason recorded, and the digest notes the count). |
+| `watcher.assistant.*` | unset | Assistant base URL and HMAC secret for integrated mode (secret via environment only). |
+| `watcher.telemetry.otlp-endpoint` | unset (off) | OTLP/HTTP trace export; locally the `observability` Compose profile. |
 | `spring.datasource.*` | local Postgres | Use a **direct** (non-pooled) Neon endpoint in the cloud. |
 | `spring.mail.*` | unset | SMTP server. Any server works; Gmail with an app password works. |
 
@@ -273,9 +278,16 @@ for when they were verified and what was observed.
 
 ### Deployment and IaC
 
-Phase 2: an Azure Container Apps scheduled **job** (billed only while running), Postgres on Neon
-Free, images on GHCR, Terraform with HCP Terraform state. See
+An Azure Container Apps scheduled **job** (billed only while running, every 3 hours) in the
+assistant's existing Container Apps environment, Postgres on Neon Free (direct endpoint — the
+advisory lock needs a session), images on GHCR, Terraform in [`infra/azure/`](infra/azure/) with
+HCP Terraform state. One-time setup and first-run steps:
+[`infra/azure/README.md`](infra/azure/README.md). See
 [ADR 0001](docs/adr/0001-scheduled-job.md) and [ADR 0004](docs/adr/0004-postgres-on-neon.md).
+
+Local integrated demo: `docker compose --profile assistant-stub up` serves a WireMock stub of the
+assistant's internal API; `docker compose --profile observability up` adds Grafana/OTel for
+traces. See the header of [`docker-compose.yml`](docker-compose.yml) for exact commands.
 
 ### Responsible use
 
@@ -298,9 +310,9 @@ Free, images on GHCR, Terraform with HCP Terraform state. See
 
 ### Roadmap
 
-- **Phase 2:** OpenTelemetry tracing across the outbox gap; assistant watch-target source and
-  sink with service-to-service auth; contract tests; Terraform and release workflows; first
-  scheduled cloud run.
+- **Phase 2 (done):** OpenTelemetry tracing across the outbox gap; assistant watch-target source
+  and sink with HMAC auth; contract tests; Terraform and release workflows. Remaining: the first
+  scheduled cloud run after one-time setup.
 - **Phase 3:** metrics and a provisioned Grafana dashboard; conditional requests (ETags);
   tuning notes; final README with screenshot and demo script; remaining ADRs.
 
@@ -314,3 +326,5 @@ Free, images on GHCR, Terraform with HCP Terraform state. See
 | [0004](docs/adr/0004-postgres-on-neon.md) | Postgres on Neon, not Cosmos DB |
 | [0005](docs/adr/0005-jdbc-explicit-sql.md) | JDBC with explicit SQL, not JPA |
 | [0006](docs/adr/0006-closure-detection-on-complete-fetches.md) | Closure detection only on complete fetches |
+| [0007](docs/adr/0007-hmac-service-to-service-auth.md) | HMAC service-to-service auth to the assistant |
+| [0008](docs/adr/0008-opentelemetry-tracing.md) | OpenTelemetry tracing: span events, links across the outbox |

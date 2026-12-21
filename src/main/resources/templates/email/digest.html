@@ -45,6 +45,9 @@
         </tr>
         <tr>
           <td style="padding:20px 28px 24px 28px;font-size:12px;line-height:18px;color:#8490a0;">
+            <span th:if="${heldBack > 0}">Note: <span th:text="${heldBack}">2</span> older matching
+              <span th:text="${heldBack == 1} ? 'posting was' : 'postings were'">postings were</span>
+              held back by the digest cap and will not be sent.<br></span>
             Sent by job-posting-watcher. Edit your watchlist to change what you receive.
           </td>
         </tr>

@@ -18,6 +18,12 @@ public sealed interface DeliveryResult {
   /** A permanent failure that retrying cannot fix, such as a validation error. */
   record Rejected(String error) implements DeliveryResult {}
 
+  /**
+   * Deliberately not delivered, with the reason recorded (e.g. held back by the digest cap). Not a
+   * failure and not a delivery: the row ends as {@code SUPPRESSED} so the decision stays auditable.
+   */
+  record Suppressed(String reason) implements DeliveryResult {}
+
   static DeliveryResult delivered() {
     return new Delivered();
   }
@@ -28,5 +34,9 @@ public sealed interface DeliveryResult {
 
   static DeliveryResult rejected(String error) {
     return new Rejected(error);
+  }
+
+  static DeliveryResult suppressed(String reason) {
+    return new Suppressed(reason);
   }
 }

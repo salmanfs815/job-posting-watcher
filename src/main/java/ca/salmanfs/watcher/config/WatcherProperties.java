@@ -38,6 +38,8 @@ public record WatcherProperties(
     @Valid @NotNull @DefaultValue Dispatch dispatch,
     @Valid @NotNull @DefaultValue Retention retention,
     @Valid @NotNull @DefaultValue Sinks sinks,
+    @Valid @NotNull @DefaultValue Assistant assistant,
+    @Valid @NotNull @DefaultValue Telemetry telemetry,
     @Valid @NotNull @DefaultValue Schedule schedule) {
 
   /** How the process behaves after start-up. */
@@ -136,12 +138,27 @@ public record WatcherProperties(
       Boolean enabled,
       @Email String to,
       @NotBlank @Email @DefaultValue("job-posting-watcher@localhost") String from,
-      @NotNull @DefaultValue("[Job Watcher]") String subjectPrefix) {}
+      @NotNull @DefaultValue("[Job Watcher]") String subjectPrefix,
+      @Min(1) @Max(500) @DefaultValue("10") int digestCap) {}
 
   /**
    * @param enabled overrides {@code sinks.assistant.enabled} of the watchlist when set
    */
   public record AssistantSink(Boolean enabled) {}
+
+  /**
+   * The assistant's internal API (integrated mode). The HMAC secret must match the one the
+   * assistant was configured with; supply it via {@code WATCHER_ASSISTANT_HMAC_SECRET}, never in a
+   * committed file.
+   */
+  public record Assistant(String baseUrl, String hmacSecret) {}
+
+  /**
+   * OpenTelemetry export. Off unless an OTLP endpoint is set ({@code
+   * WATCHER_TELEMETRY_OTLP_ENDPOINT} or the standard {@code OTEL_EXPORTER_OTLP_ENDPOINT}).
+   */
+  public record Telemetry(
+      String otlpEndpoint, @DefaultValue("job-posting-watcher") String serviceName) {}
 
   /**
    * Used in {@code scheduled} mode only.

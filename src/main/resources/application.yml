@@ -44,7 +44,7 @@ watcher:
   watchlist-path: watchlist.yml
   lock-key: 7310001
   targets:
-    source: yaml             # yaml | assistant (assistant arrives in Phase 2)
+    source: yaml             # yaml | assistant (integrated mode)
   client:
     name: job-posting-watcher
     version: "@project.version@"
@@ -86,6 +86,19 @@ watcher:
       # enabled / to default to the values in the watchlist; set them here to override.
       from: job-posting-watcher@localhost
       subject-prefix: "[Job Watcher]"
+      digest-cap: 10         # most recent postings per digest; older pending are suppressed
+    assistant:
+      # enabled defaults to the watchlist value; WATCHER_SINKS_ASSISTANT_ENABLED overrides.
+  assistant:
+    # Integrated mode. Set WATCHER_ASSISTANT_BASE_URL and WATCHER_ASSISTANT_HMAC_SECRET
+    # (secret: never commit a real value).
+    base-url: ${WATCHER_ASSISTANT_BASE_URL:}
+    hmac-secret: ${WATCHER_ASSISTANT_HMAC_SECRET:}
+  telemetry:
+    # OTLP/HTTP export, off unless an endpoint is set. Locally: the observability Compose
+    # profile serves http://localhost:4318.
+    otlp-endpoint: ${WATCHER_TELEMETRY_OTLP_ENDPOINT:${OTEL_EXPORTER_OTLP_ENDPOINT:}}
+    service-name: job-posting-watcher
   schedule:
     cron: "0 0 */3 * * *"    # scheduled mode only: every 3 hours
     zone: UTC

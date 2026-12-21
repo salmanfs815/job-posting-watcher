@@ -1,0 +1,10 @@
+# Local Terraform working files. State lives in HCP Terraform; never commit it or a plan.
+.terraform/
+*.tfstate
+*.tfstate.*
+tfplan
+plan.txt
+crash.log
+crash.*.log
+*.tfvars
+*.tfvars.json

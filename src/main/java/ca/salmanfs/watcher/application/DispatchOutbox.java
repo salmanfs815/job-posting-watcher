@@ -5,6 +5,7 @@ import ca.salmanfs.watcher.application.port.DeliveryResult;
 import ca.salmanfs.watcher.application.port.OutboxEntry;
 import ca.salmanfs.watcher.application.port.OutboxRepository;
 import ca.salmanfs.watcher.application.port.Sink;
+import ca.salmanfs.watcher.application.port.Tracer;
 import ca.salmanfs.watcher.application.port.UnitOfWork;
 import ca.salmanfs.watcher.domain.BackoffPolicy;
 import java.time.Duration;
@@ -33,6 +34,24 @@ public final class DispatchOutbox {
   private final BackoffPolicy backoff;
   private final Clock clock;
   private final DoubleSupplier random;
+  private final Tracer tracer;
+
+  public DispatchOutbox(
+      List<Sink> sinks,
+      OutboxRepository outbox,
+      UnitOfWork unitOfWork,
+      BackoffPolicy backoff,
+      Clock clock,
+      DoubleSupplier random,
+      Tracer tracer) {
+    this.sinks = List.copyOf(sinks);
+    this.outbox = outbox;
+    this.unitOfWork = unitOfWork;
+    this.backoff = backoff;
+    this.clock = clock;
+    this.random = random;
+    this.tracer = tracer;
+  }
 
   public DispatchOutbox(
       List<Sink> sinks,
@@ -41,12 +60,7 @@ public final class DispatchOutbox {
       BackoffPolicy backoff,
       Clock clock,
       DoubleSupplier random) {
-    this.sinks = List.copyOf(sinks);
-    this.outbox = outbox;
-    this.unitOfWork = unitOfWork;
-    this.backoff = backoff;
-    this.clock = clock;
-    this.random = random;
+    this(sinks, outbox, unitOfWork, backoff, clock, random, Tracer.NOOP);
   }
 
   public DispatchSummary dispatch() {
@@ -71,6 +85,25 @@ public final class DispatchOutbox {
       return new Batch(0, DispatchSummary.NONE);
     }
 
+    // One span per dispatch batch, linked to the traces of the runs that created the rows: the
+    // outbox breaks the trace in time, links reconnect it (ADR 0008).
+    List<String> links =
+        entries.stream()
+            .map(OutboxEntry::traceContext)
+            .filter(java.util.Objects::nonNull)
+            .distinct()
+            .toList();
+    try (Tracer.Span span =
+        tracer.start(
+            "watcher.dispatch",
+            Map.of("sink", sink.name(), "dispatch.batch_size", Integer.toString(entries.size())),
+            links)) {
+      return dispatchTraced(sink, entries, now, span);
+    }
+  }
+
+  private Batch dispatchTraced(
+      Sink sink, List<OutboxEntry> entries, Instant now, Tracer.Span span) {
     Map<Long, DeliveryResult> results;
     String missingResult = "Sink returned no result for this event";
     try {
@@ -96,6 +129,16 @@ public final class DispatchOutbox {
         outbox.markDelivered(entry.id(), attempts, now);
         yield new DispatchSummary(1, 0, 0);
       }
+      case DeliveryResult.Suppressed suppressed -> {
+        outbox.markSuppressed(entry.id(), attempts, now, suppressed.reason());
+        log.info(
+            "Outbox event suppressed for sink {}: event={} posting={} reason={}",
+            sink.name(),
+            entry.event().eventId(),
+            entry.event().key(),
+            suppressed.reason());
+        yield new DispatchSummary(0, 0, 0, 1);
+      }
       case DeliveryResult.Rejected rejected -> {
         outbox.markFailed(entry.id(), attempts, rejected.error());
         logFailed(sink, entry, attempts, "rejected: " + rejected.error());
@@ -113,7 +156,8 @@ public final class DispatchOutbox {
         }
         outbox.markForRetry(entry.id(), attempts, now.plus(delay), retry.error());
         log.warn(
-            "Delivery to {} failed (attempt {} of {}), retrying after {}: event={} posting={} error={}",
+            "Delivery to {} failed (attempt {} of {}), retrying after {}: event={} posting={}"
+                + " error={}",
             sink.name(),
             attempts,
             backoff.maxAttempts(),
@@ -128,7 +172,8 @@ public final class DispatchOutbox {
 
   private static void logFailed(Sink sink, OutboxEntry entry, int attempts, String reason) {
     log.error(
-        "Outbox event permanently FAILED for sink {} after {} attempt(s): event={} type={} posting={} reason={}",
+        "Outbox event permanently FAILED for sink {} after {} attempt(s): event={} type={}"
+            + " posting={} reason={}",
         sink.name(),
         attempts,
         entry.event().eventId(),
