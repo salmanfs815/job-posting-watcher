@@ -1,0 +1,146 @@
+name: Release
+
+# Every merge to main publishes the watcher image to GHCR (tagged with the commit SHA and
+# latest) and points the Azure Container Apps Job at that SHA. The next scheduled execution
+# picks the new image up; updating the job does not start an execution.
+#
+# Until the Azure OIDC secrets are set (infra/azure/README.md), the deploy job skips with a
+# notice instead of failing, so merging before the one-time setup is safe. Same if the job
+# does not exist yet (first release runs before the first Terraform apply).
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # Deployments queue up in order; never cancel one halfway.
+  group: release-main
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/salmanfs815/job-posting-watcher
+  AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP || 'rg-job-assist' }}
+  CONTAINER_APP_JOB_NAME: ${{ vars.CONTAINER_APP_JOB_NAME || 'job-posting-watcher' }}
+
+jobs:
+  build-and-push:
+    name: Verify, build and push image
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      # mvnw is committed without the executable bit; restore it for the runner.
+      - name: Make Maven wrapper executable
+        run: chmod +x mvnw
+
+      # CI runs the same verify on main, but in parallel; never publish an image whose
+      # tests have not passed in this workflow.
+      - name: Verify
+        run: ./mvnw -B verify
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:${{ github.sha }}
+            ${{ env.IMAGE }}:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    name: Point the Container Apps Job at the new image
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check Azure configuration
+        id: config
+        env:
+          HAS_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID != '' }}
+          HAS_TENANT_ID: ${{ secrets.AZURE_TENANT_ID != '' }}
+          HAS_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID != '' }}
+        run: |
+          missing=()
+          [ "$HAS_CLIENT_ID" = "true" ] || missing+=("secret AZURE_CLIENT_ID")
+          [ "$HAS_TENANT_ID" = "true" ] || missing+=("secret AZURE_TENANT_ID")
+          [ "$HAS_SUBSCRIPTION_ID" = "true" ] || missing+=("secret AZURE_SUBSCRIPTION_ID")
+          if [ ${#missing[@]} -eq 0 ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            list=$(IFS=', '; echo "${missing[*]}")
+            echo "::notice title=Deploy skipped::Azure OIDC is not configured yet (missing: ${list}). The image was published; see infra/azure/README.md."
+            {
+              echo "### Deploy skipped"
+              echo "The image was published to GHCR, but Azure OIDC is not configured yet (missing: ${list})."
+              echo "Follow infra/azure/README.md, then re-run this workflow."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Sign in to Azure with OIDC
+        if: steps.config.outputs.ready == 'true'
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Update the job image
+        if: steps.config.outputs.ready == 'true'
+        env:
+          IMAGE_TAG: ${{ env.IMAGE }}:${{ github.sha }}
+        run: |
+          az extension add --name containerapp --upgrade --only-show-errors
+          if ! az containerapp job show \
+              --name "$CONTAINER_APP_JOB_NAME" \
+              --resource-group "$AZURE_RESOURCE_GROUP" \
+              --only-show-errors > /dev/null 2>&1; then
+            echo "::notice title=Deploy skipped::Container Apps Job $CONTAINER_APP_JOB_NAME does not exist yet. Apply the Terraform (infra/azure), then re-run this workflow."
+            {
+              echo "### Deploy skipped"
+              echo "The image was published to GHCR, but the Container Apps Job \`$CONTAINER_APP_JOB_NAME\` does not exist yet."
+              echo "Apply the Terraform in infra/azure, then re-run this workflow."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          az containerapp job update \
+            --name "$CONTAINER_APP_JOB_NAME" \
+            --resource-group "$AZURE_RESOURCE_GROUP" \
+            --image "$IMAGE_TAG" \
+            --only-show-errors > /dev/null
+          current=$(az containerapp job show \
+            --name "$CONTAINER_APP_JOB_NAME" \
+            --resource-group "$AZURE_RESOURCE_GROUP" \
+            --query "properties.template.containers[0].image" -o tsv)
+          echo "Job $CONTAINER_APP_JOB_NAME now runs $current on its next scheduled execution."
+          {
+            echo "### Deployed"
+            echo "Job \`$CONTAINER_APP_JOB_NAME\` in \`$AZURE_RESOURCE_GROUP\` now points at \`$current\`."
+            echo "The next scheduled execution picks it up; no execution was started."
+          } >> "$GITHUB_STEP_SUMMARY"
