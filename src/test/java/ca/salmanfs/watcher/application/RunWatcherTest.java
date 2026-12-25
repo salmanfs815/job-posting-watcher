@@ -8,6 +8,7 @@ import ca.salmanfs.watcher.application.port.CompanyBoardClient;
 import ca.salmanfs.watcher.application.port.FetchResult;
 import ca.salmanfs.watcher.application.port.Metrics;
 import ca.salmanfs.watcher.application.port.Tracer;
+import ca.salmanfs.watcher.application.port.Validators;
 import ca.salmanfs.watcher.domain.BackoffPolicy;
 import ca.salmanfs.watcher.domain.CompanyBoard;
 import ca.salmanfs.watcher.domain.Platform;
@@ -40,7 +41,7 @@ class RunWatcherTest {
         }
 
         @Override
-        public FetchResult fetch(CompanyBoard board) {
+        public FetchResult fetch(CompanyBoard board, Validators previous) {
           if (board.equals(BAD)) {
             throw new BoardFetchException("HTTP 500");
           }
@@ -68,8 +69,8 @@ class RunWatcherTest {
         }
 
         @Override
-        public void fetched(String source, boolean success, Duration duration) {
-          recorded.add("fetched " + source + " " + success);
+        public void fetched(String source, String outcome, Duration duration) {
+          recorded.add("fetched " + source + " " + outcome);
         }
 
         @Override
@@ -95,6 +96,7 @@ class RunWatcherTest {
             transactions,
             List.of(sink),
             clock,
+            Duration.ofDays(1),
             Tracer.NOOP,
             metrics);
     DispatchOutbox dispatch =
@@ -126,9 +128,9 @@ class RunWatcherTest {
     assertThat(lock.releases).isEqualTo(1);
     assertThat(recorded)
         .containsExactly(
-            "fetched greenhouse false",
+            "fetched greenhouse failure",
             "failed greenhouse",
-            "fetched greenhouse true",
+            "fetched greenhouse success",
             "ok greenhouse 1/0/0",
             "dispatched test 1/0",
             "finished partial");

@@ -8,6 +8,7 @@ import ca.salmanfs.watcher.application.port.PostingRepository;
 import ca.salmanfs.watcher.application.port.RunLock;
 import ca.salmanfs.watcher.application.port.RunRepository;
 import ca.salmanfs.watcher.application.port.UnitOfWork;
+import ca.salmanfs.watcher.application.port.Validators;
 import ca.salmanfs.watcher.application.port.WatchTargetStateRepository;
 import ca.salmanfs.watcher.domain.KnownPosting;
 import ca.salmanfs.watcher.domain.Posting;
@@ -86,6 +87,14 @@ final class InMemory {
         Row row = rows.get(key);
         rows.put(key, new Row(row.posting(), seenAt, row.closedAt()));
       });
+    }
+
+    @Override
+    public void markOpenSeen(String targetKey, Instant seenAt) {
+      rows.replaceAll((key, row) ->
+          key.targetKey().equals(targetKey) && row.closedAt() == null
+              ? new Row(row.posting(), seenAt, null)
+              : row);
     }
 
     @Override
@@ -220,13 +229,33 @@ final class InMemory {
   static final class TargetStates implements WatchTargetStateRepository {
     final Map<String, Integer> consecutiveFailures = new HashMap<>();
     final Map<String, String> lastErrors = new HashMap<>();
-    final Map<String, String> etags = new HashMap<>();
+    final Map<String, Validators> validators = new HashMap<>();
+    final Map<String, Instant> fullFetchAt = new HashMap<>();
 
     @Override
-    public void recordSuccess(String targetKey, Instant at, String etag, String lastModified) {
+    public Validators findValidators(String targetKey, Instant notBefore) {
+      Instant at = fullFetchAt.get(targetKey);
+      return at == null || at.isBefore(notBefore) ? Validators.NONE : validators.get(targetKey);
+    }
+
+    @Override
+    public void recordComplete(String targetKey, Instant at, Validators sent) {
+      recordNotModified(targetKey, at);
+      validators.put(targetKey, sent);
+      fullFetchAt.put(targetKey, at);
+    }
+
+    @Override
+    public void recordIncomplete(String targetKey, Instant at) {
+      recordNotModified(targetKey, at);
+      validators.remove(targetKey);
+      fullFetchAt.remove(targetKey);
+    }
+
+    @Override
+    public void recordNotModified(String targetKey, Instant at) {
       consecutiveFailures.put(targetKey, 0);
       lastErrors.remove(targetKey);
-      etags.put(targetKey, etag);
     }
 
     @Override

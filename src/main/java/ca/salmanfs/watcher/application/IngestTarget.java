@@ -10,6 +10,7 @@ import ca.salmanfs.watcher.application.port.PostingRepository;
 import ca.salmanfs.watcher.application.port.Sink;
 import ca.salmanfs.watcher.application.port.Tracer;
 import ca.salmanfs.watcher.application.port.UnitOfWork;
+import ca.salmanfs.watcher.application.port.Validators;
 import ca.salmanfs.watcher.application.port.WatchTargetStateRepository;
 import ca.salmanfs.watcher.domain.ChangeDetector;
 import ca.salmanfs.watcher.domain.CompanyBoard;
@@ -46,9 +47,14 @@ public final class IngestTarget {
   private final UnitOfWork unitOfWork;
   private final List<Sink> sinks;
   private final Clock clock;
+  private final Duration fullFetchInterval;
   private final Tracer tracer;
   private final Metrics metrics;
 
+  /**
+   * @param fullFetchInterval how long a "not modified" answer is trusted before the board is read
+   *     in full again; zero turns conditional requests off
+   */
   public IngestTarget(
       List<CompanyBoardClient> clients,
       PostingRepository postings,
@@ -57,6 +63,7 @@ public final class IngestTarget {
       UnitOfWork unitOfWork,
       List<Sink> sinks,
       Clock clock,
+      Duration fullFetchInterval,
       Tracer tracer,
       Metrics metrics) {
     clients.forEach(client -> this.clients.put(client.platform(), client));
@@ -66,6 +73,7 @@ public final class IngestTarget {
     this.unitOfWork = unitOfWork;
     this.sinks = List.copyOf(sinks);
     this.clock = clock;
+    this.fullFetchInterval = fullFetchInterval;
     this.tracer = tracer;
     this.metrics = metrics;
   }
@@ -86,6 +94,7 @@ public final class IngestTarget {
         unitOfWork,
         sinks,
         clock,
+        Duration.ofDays(1),
         Tracer.NOOP,
         Metrics.NOOP);
   }
@@ -108,6 +117,10 @@ public final class IngestTarget {
       }
       // The fetch runs outside the transaction: no database connection is held during HTTP calls.
       FetchResult fetched = timedFetch(client, board);
+      span.attribute("fetch.not_modified", fetched.notModified());
+      if (fetched.notModified()) {
+        return unitOfWork.inTransaction(() -> applyNotModified(board));
+      }
       span.attribute("fetch.posting_count", fetched.postings().size());
       span.attribute("fetch.complete", fetched.complete());
       TargetResult result = unitOfWork.inTransaction(() -> apply(board, fetched, span));
@@ -135,14 +148,28 @@ public final class IngestTarget {
 
   private FetchResult timedFetch(CompanyBoardClient client, CompanyBoard board) {
     Instant start = clock.now();
-    boolean success = false;
+    Validators previous =
+        fullFetchInterval.isPositive()
+            ? targetStates.findValidators(board.targetKey(), start.minus(fullFetchInterval))
+            : Validators.NONE;
+    String outcome = "failure";
     try {
-      FetchResult fetched = client.fetch(board);
-      success = true;
+      FetchResult fetched = client.fetch(board, previous);
+      outcome = fetched.notModified() ? "not_modified" : "success";
       return fetched;
     } finally {
-      metrics.fetched(board.platform().id(), success, Duration.between(start, clock.now()));
+      metrics.fetched(board.platform().id(), outcome, Duration.between(start, clock.now()));
     }
+  }
+
+  /** The board is exactly as it was after its last complete fetch: nothing to detect or close. */
+  private TargetResult applyNotModified(CompanyBoard board) {
+    Instant now = clock.now();
+    postings.markOpenSeen(board.targetKey(), now);
+    targetStates.recordNotModified(board.targetKey(), now);
+    metrics.targetSucceeded(board.platform().id(), 0, 0, 0);
+    log.info("Ingested {}: not modified since the last complete fetch", board.targetKey());
+    return new TargetResult(board, true, 0, 0, 0, 0, true, null);
   }
 
   private TargetResult apply(CompanyBoard board, FetchResult fetched, Tracer.Span span) {
@@ -188,8 +215,10 @@ public final class IngestTarget {
 
     postings.markSeen(
         board.targetKey(), fetched.postings().stream().map(Posting::key).distinct().toList(), now);
-    targetStates.recordSuccess(board.targetKey(), now, fetched.etag(), fetched.lastModified());
-    if (!fetched.complete()) {
+    if (fetched.complete()) {
+      targetStates.recordComplete(board.targetKey(), now, fetched.validators());
+    } else {
+      targetStates.recordIncomplete(board.targetKey(), now);
       log.warn(
           "Fetch of {} was incomplete; closure detection skipped for this run", board.targetKey());
     }

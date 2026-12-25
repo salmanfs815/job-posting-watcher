@@ -125,6 +125,16 @@ public final class JdbcPostingRepository implements PostingRepository {
   }
 
   @Override
+  public void markOpenSeen(String targetKey, Instant seenAt) {
+    jdbc.sql(
+            "UPDATE posting SET last_seen_at = :seenAt"
+                + " WHERE target_key = :targetKey AND closed_at IS NULL")
+        .param("seenAt", ts(seenAt), Types.TIMESTAMP_WITH_TIMEZONE)
+        .param("targetKey", targetKey)
+        .update();
+  }
+
+  @Override
   public void markSeen(String targetKey, Collection<PostingKey> keys, Instant seenAt) {
     List<String> values = keys.stream().map(PostingKey::value).toList();
     for (int from = 0; from < values.size(); from += IN_CLAUSE_CHUNK) {

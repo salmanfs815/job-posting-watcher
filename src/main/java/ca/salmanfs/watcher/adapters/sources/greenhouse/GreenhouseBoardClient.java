@@ -7,6 +7,7 @@ import ca.salmanfs.watcher.adapters.sources.support.BoardJson;
 import ca.salmanfs.watcher.application.port.BoardFetchException;
 import ca.salmanfs.watcher.application.port.CompanyBoardClient;
 import ca.salmanfs.watcher.application.port.FetchResult;
+import ca.salmanfs.watcher.application.port.Validators;
 import ca.salmanfs.watcher.domain.CompanyBoard;
 import ca.salmanfs.watcher.domain.Platform;
 import ca.salmanfs.watcher.domain.Posting;
@@ -40,13 +41,16 @@ public final class GreenhouseBoardClient implements CompanyBoardClient {
   }
 
   @Override
-  public FetchResult fetch(CompanyBoard board) {
+  public FetchResult fetch(CompanyBoard board, Validators previous) {
     URI uri =
         UriComponentsBuilder.fromUriString(baseUrl)
             .path("/v1/boards/{token}/jobs")
             .queryParam("content", "true")
             .build(board.token());
-    BoardHttpClient.Response response = http.get(uri);
+    BoardHttpClient.Response response = http.get(uri, previous);
+    if (response.notModified()) {
+      return FetchResult.unchanged();
+    }
     Board parsed =
         BoardJson.parse(
             response.body(), new TypeReference<Board>() {}, "Greenhouse board " + board.token());
@@ -69,7 +73,6 @@ public final class GreenhouseBoardClient implements CompanyBoardClient {
         parsed.meta() == null
             || parsed.meta().total() == null
             || parsed.meta().total() == parsed.jobs().size();
-    return new FetchResult(
-        postings, unmapped == 0 && totalMatches, response.etag(), response.lastModified());
+    return new FetchResult(postings, unmapped == 0 && totalMatches, response.validators());
   }
 }

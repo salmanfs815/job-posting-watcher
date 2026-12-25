@@ -291,10 +291,20 @@ public class WatcherConfiguration {
       UnitOfWork unitOfWork,
       EnabledSinks sinks,
       Clock clock,
+      WatcherProperties properties,
       OtelTracer tracer,
       Metrics metrics) {
     return new IngestTarget(
-        clients, postings, outbox, targetStates, unitOfWork, sinks.sinks(), clock, tracer, metrics);
+        clients,
+        postings,
+        outbox,
+        targetStates,
+        unitOfWork,
+        sinks.sinks(),
+        clock,
+        properties.http().fullFetchInterval(),
+        tracer,
+        metrics);
   }
 
   @Bean

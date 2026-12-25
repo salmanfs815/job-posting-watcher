@@ -81,12 +81,10 @@ public final class OtelMetrics implements Metrics, AutoCloseable {
   }
 
   @Override
-  public synchronized void fetched(String source, boolean success, Duration duration) {
+  public synchronized void fetched(String source, String outcome, Duration duration) {
     instruments()
         .fetchDuration()
-        .record(
-            seconds(duration),
-            Attributes.of(SOURCE, source, OUTCOME, success ? "success" : "failure"));
+        .record(seconds(duration), Attributes.of(SOURCE, source, OUTCOME, outcome));
   }
 
   @Override

@@ -15,8 +15,12 @@ public interface Metrics {
   /** A board failed for this run. */
   void targetFailed(String source);
 
-  /** One board fetch, including its retries and rate-limit waits. */
-  void fetched(String source, boolean success, Duration duration);
+  /**
+   * One board fetch, including its retries and rate-limit waits.
+   *
+   * @param outcome {@code success}, {@code not_modified} or {@code failure}
+   */
+  void fetched(String source, String outcome, Duration duration);
 
   /** Outcomes of one dispatch pass over a sink. */
   void dispatched(String sink, int delivered, int failed, int retrying, int suppressed);
@@ -34,7 +38,7 @@ public interface Metrics {
         public void targetFailed(String source) {}
 
         @Override
-        public void fetched(String source, boolean success, Duration duration) {}
+        public void fetched(String source, String outcome, Duration duration) {}
 
         @Override
         public void dispatched(

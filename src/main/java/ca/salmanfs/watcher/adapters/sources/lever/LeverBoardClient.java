@@ -5,6 +5,7 @@ import ca.salmanfs.watcher.adapters.sources.support.BoardHttpClient;
 import ca.salmanfs.watcher.adapters.sources.support.BoardJson;
 import ca.salmanfs.watcher.application.port.CompanyBoardClient;
 import ca.salmanfs.watcher.application.port.FetchResult;
+import ca.salmanfs.watcher.application.port.Validators;
 import ca.salmanfs.watcher.domain.CompanyBoard;
 import ca.salmanfs.watcher.domain.Platform;
 import ca.salmanfs.watcher.domain.Posting;
@@ -49,7 +50,7 @@ public final class LeverBoardClient implements CompanyBoardClient {
   }
 
   @Override
-  public FetchResult fetch(CompanyBoard board) {
+  public FetchResult fetch(CompanyBoard board, Validators previous) {
     String baseUrl = board.region() == Region.EU ? euBaseUrl : globalBaseUrl;
     List<Posting> postings = new ArrayList<>();
     int unmapped = 0;
@@ -86,7 +87,7 @@ public final class LeverBoardClient implements CompanyBoardClient {
           maxPages,
           pageSize);
     }
-    // Paged responses have no single ETag, so none is reported.
-    return new FetchResult(postings, reachedEnd && unmapped == 0, null, null);
+    // No conditional requests: an ETag would cover one page, not the board.
+    return new FetchResult(postings, reachedEnd && unmapped == 0, Validators.NONE);
   }
 }

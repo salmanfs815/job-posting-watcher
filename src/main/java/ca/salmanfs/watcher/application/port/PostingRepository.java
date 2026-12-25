@@ -21,6 +21,11 @@ public interface PostingRepository {
   /** Records that the given postings were present in a fetch at {@code seenAt}. */
   void markSeen(String targetKey, Collection<PostingKey> keys, Instant seenAt);
 
+  /**
+   * Records that every open posting of the board was still listed, unchanged, at {@code seenAt}.
+   */
+  void markOpenSeen(String targetKey, Instant seenAt);
+
   /** Deletes postings closed before the cutoff; returns how many were removed. */
   int deleteClosedBefore(Instant cutoff);
 }

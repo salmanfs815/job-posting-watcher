@@ -20,12 +20,14 @@ import ca.salmanfs.watcher.adapters.sources.support.BoardHttpClient;
 import ca.salmanfs.watcher.adapters.sources.support.HttpSettings;
 import ca.salmanfs.watcher.application.port.BoardFetchException;
 import ca.salmanfs.watcher.application.port.FetchResult;
+import ca.salmanfs.watcher.application.port.Validators;
 import ca.salmanfs.watcher.domain.CompanyBoard;
 import ca.salmanfs.watcher.domain.Platform;
 import ca.salmanfs.watcher.domain.Region;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import java.time.Duration;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
@@ -78,12 +80,55 @@ class BoardClientsIT {
     assertThat(result.postings()).hasSize(4);
     // The client asks for gzip; servers may mark the ETag of the compressed variant (WireMock's
     // Jetty appends "--gzip"). It is stored exactly as sent, as conditional requests require.
-    assertThat(result.etag()).startsWith("W/\"v1");
+    assertThat(result.validators().etag()).startsWith("W/\"v1");
     wm.verify(
         getRequestedFor(urlPathEqualTo(GH_PATH))
             .withHeader("User-Agent", equalTo(UA))
             .withHeader("Accept", equalTo("application/json"))
             .withHeader("Accept-Encoding", containing("gzip")));
+  }
+
+  @Test
+  void sendsValidatorsBackAndReportsNotModified() {
+    Validators previous = new Validators("W/\"v1\"", "Mon, 21 Dec 2026 10:00:00 GMT");
+    for (String path : List.of(GH_PATH, "/posting-api/job-board/examplestartup")) {
+      wm.stubFor(
+          get(urlPathEqualTo(path))
+              .withHeader("If-None-Match", equalTo("W/\"v1\""))
+              .withHeader("If-Modified-Since", equalTo("Mon, 21 Dec 2026 10:00:00 GMT"))
+              .willReturn(aResponse().withStatus(304)));
+    }
+
+    assertThat(greenhouse(http).fetch(GREENHOUSE, previous).notModified()).isTrue();
+    assertThat(
+            new AshbyBoardClient(http, wm.baseUrl())
+                .fetch(CompanyBoard.of(Platform.ASHBY, "examplestartup"), previous)
+                .notModified())
+        .isTrue();
+  }
+
+  @Test
+  void unrequestedNotModifiedIsAFailure() {
+    wm.stubFor(get(urlPathEqualTo(GH_PATH)).willReturn(aResponse().withStatus(304)));
+
+    assertThatThrownBy(() -> greenhouse(http).fetch(GREENHOUSE)).hasMessageContaining("HTTP 304");
+  }
+
+  @Test
+  void oneDeadBoardDoesNotOpenTheBreakerForItsHost() {
+    BoardHttpClient defaults = new BoardHttpClient(settings(4, 10));
+    wm.stubFor(
+        get(urlPathEqualTo(GH_PATH)).willReturn(okJson(Fixtures.read("greenhouse/board.json"))));
+    wm.stubFor(get(urlPathEqualTo("/v1/boards/dead/jobs")).willReturn(aResponse().withStatus(500)));
+    greenhouse(defaults).fetch(GREENHOUSE);
+
+    assertThatThrownBy(
+            () -> greenhouse(defaults).fetch(CompanyBoard.of(Platform.GREENHOUSE, "dead")))
+        .hasMessageContaining("HTTP 500");
+
+    for (int i = 0; i < 6; i++) {
+      assertThat(greenhouse(defaults).fetch(GREENHOUSE).postings()).hasSize(4);
+    }
   }
 
   @Test

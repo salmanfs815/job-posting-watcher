@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import ca.salmanfs.watcher.application.port.OutboxEntry;
 import ca.salmanfs.watcher.application.port.OutboxEvent;
 import ca.salmanfs.watcher.application.port.RunLock;
+import ca.salmanfs.watcher.application.port.Validators;
 import ca.salmanfs.watcher.domain.Compensation;
 import ca.salmanfs.watcher.domain.KnownPosting;
 import ca.salmanfs.watcher.domain.Posting;
@@ -280,12 +281,55 @@ class PostgresRepositoriesIT {
                 .single())
         .isEqualTo("2:HTTP 502");
 
-    states.recordSuccess("lever:acme", NOW, "W/\"abc\"", null);
+    Validators etag = new Validators("W/\"abc\"", null);
+    states.recordComplete("lever:acme", NOW, etag);
     Map<String, Object> row = jdbc.sql("SELECT * FROM watch_target_state").query().singleRow();
     assertThat(row)
         .containsEntry("consecutive_failures", 0)
         .containsEntry("last_error", null)
         .containsEntry("last_etag", "W/\"abc\"");
+  }
+
+  @Test
+  void validatorsAreServedOnlyFromARecentCompleteListing() {
+    Validators etag = new Validators("W/\"abc\"", null);
+    assertThat(states.findValidators("lever:acme", NOW)).isEqualTo(Validators.NONE);
+
+    states.recordComplete("lever:acme", NOW, etag);
+    states.recordFailure("lever:acme", NOW, "HTTP 500");
+    states.recordNotModified("lever:acme", NOW.plusSeconds(60));
+    assertThat(states.findValidators("lever:acme", NOW)).isEqualTo(etag);
+    assertThat(states.findValidators("lever:acme", NOW.plusSeconds(1)))
+        .as("not modified does not make the listing any newer")
+        .isEqualTo(Validators.NONE);
+
+    states.recordIncomplete("lever:acme", NOW);
+    assertThat(states.findValidators("lever:acme", NOW)).isEqualTo(Validators.NONE);
+  }
+
+  @Test
+  void validatorsSavedBeforeTheUpgradeAreNotTrusted() {
+    jdbc.sql("INSERT INTO watch_target_state (target_key, last_etag) VALUES ('lever:old', 'x')")
+        .update();
+
+    assertThat(states.findValidators("lever:old", Instant.EPOCH)).isEqualTo(Validators.NONE);
+  }
+
+  @Test
+  void markOpenSeenLeavesClosedAndOtherBoardsAlone() {
+    postings.upsert(posting("open"), NOW);
+    postings.upsert(posting("closed"), NOW);
+    postings.markClosed(posting("closed").key(), NOW);
+
+    postings.markOpenSeen("greenhouse:other", NOW.plusSeconds(9));
+    postings.markOpenSeen("greenhouse:acme", NOW.plusSeconds(5));
+
+    assertThat(
+            jdbc.sql("SELECT external_id FROM posting WHERE last_seen_at = :at")
+                .param("at", Sql.ts(NOW.plusSeconds(5)))
+                .query(String.class)
+                .list())
+        .containsExactly("open");
   }
 
   private static void await(CountDownLatch latch) {

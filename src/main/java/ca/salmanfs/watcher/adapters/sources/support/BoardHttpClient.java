@@ -1,6 +1,7 @@
 package ca.salmanfs.watcher.adapters.sources.support;
 
 import ca.salmanfs.watcher.application.port.BoardFetchException;
+import ca.salmanfs.watcher.application.port.Validators;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
@@ -47,8 +48,11 @@ public final class BoardHttpClient {
 
   private static final Logger log = LoggerFactory.getLogger(BoardHttpClient.class);
 
-  /** A successful response body with the caching headers the API sent, if any. */
-  public record Response(String body, String etag, String lastModified) {}
+  /**
+   * A successful response: a body with the caching headers the API sent, if any, or "not modified",
+   * which has no body.
+   */
+  public record Response(String body, Validators validators, boolean notModified) {}
 
   private final HttpSettings settings;
   private final RestClient restClient;
@@ -86,16 +90,17 @@ public final class BoardHttpClient {
   }
 
   /**
-   * Performs a GET and returns the body of a 2xx response.
+   * Performs a GET and returns the body of a 2xx response. With validators the request is
+   * conditional, and the API may answer 304 instead.
    *
    * @throws BoardFetchException when the request ultimately fails
    */
-  public Response get(URI uri) {
+  public Response get(URI uri, Validators previous) {
     String host = uri.getPort() > 0 ? uri.getHost() + ":" + uri.getPort() : uri.getHost();
     CircuitBreaker breaker = breakers.computeIfAbsent(host, this::newBreaker);
     RateLimiter limiter = limiters.computeIfAbsent(host, this::newLimiter);
 
-    Supplier<Response> call = () -> execute(uri);
+    Supplier<Response> call = () -> execute(uri, previous);
     Supplier<Response> guarded =
         Retry.decorateSupplier(
             retry,
@@ -127,11 +132,24 @@ public final class BoardHttpClient {
     return breaker == null ? CircuitBreaker.State.CLOSED : breaker.getState();
   }
 
-  private Response execute(URI uri) {
+  /** Performs an unconditional GET. */
+  public Response get(URI uri) {
+    return get(uri, Validators.NONE);
+  }
+
+  private Response execute(URI uri, Validators previous) {
     try {
       return restClient
           .get()
           .uri(uri)
+          .headers(headers -> {
+            if (previous.etag() != null) {
+              headers.set(HttpHeaders.IF_NONE_MATCH, previous.etag());
+            }
+            if (previous.lastModified() != null) {
+              headers.set(HttpHeaders.IF_MODIFIED_SINCE, previous.lastModified());
+            }
+          })
           .exchange((request, response) -> {
             int status = response.getStatusCode().value();
             if (status == 429 || status >= 500) {
@@ -146,14 +164,20 @@ public final class BoardHttpClient {
               }
               throw new TransientHttpException("HTTP " + status, retryAfter);
             }
+            // A 304 nobody asked for is a broken response, not "nothing changed".
+            if (status == 304 && !previous.equals(Validators.NONE)) {
+              return new Response(null, Validators.NONE, true);
+            }
             if (status < 200 || status >= 300) {
               throw new PermanentHttpException("HTTP " + status);
             }
             String body = new String(response.getBody().readAllBytes(), StandardCharsets.UTF_8);
             return new Response(
                 body,
-                response.getHeaders().getFirst(HttpHeaders.ETAG),
-                response.getHeaders().getFirst(HttpHeaders.LAST_MODIFIED));
+                new Validators(
+                    response.getHeaders().getFirst(HttpHeaders.ETAG),
+                    response.getHeaders().getFirst(HttpHeaders.LAST_MODIFIED)),
+                false);
           });
     } catch (ResourceAccessException e) {
       // Connect failures, read timeouts and dropped connections.
