@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import ca.salmanfs.watcher.application.port.BoardFetchException;
 import ca.salmanfs.watcher.application.port.CompanyBoardClient;
 import ca.salmanfs.watcher.application.port.FetchResult;
+import ca.salmanfs.watcher.application.port.Metrics;
+import ca.salmanfs.watcher.application.port.Tracer;
 import ca.salmanfs.watcher.domain.BackoffPolicy;
 import ca.salmanfs.watcher.domain.CompanyBoard;
 import ca.salmanfs.watcher.domain.Platform;
@@ -50,6 +52,38 @@ class RunWatcherTest {
         }
       };
 
+  /** Metric calls as readable lines, in order. */
+  private final List<String> recorded = new java.util.ArrayList<>();
+
+  private final Metrics metrics =
+      new Metrics() {
+        @Override
+        public void targetSucceeded(String source, int created, int updated, int closed) {
+          recorded.add("ok " + source + " " + created + "/" + updated + "/" + closed);
+        }
+
+        @Override
+        public void targetFailed(String source) {
+          recorded.add("failed " + source);
+        }
+
+        @Override
+        public void fetched(String source, boolean success, Duration duration) {
+          recorded.add("fetched " + source + " " + success);
+        }
+
+        @Override
+        public void dispatched(
+            String sink, int delivered, int failed, int retrying, int suppressed) {
+          recorded.add("dispatched " + sink + " " + delivered + "/" + failed);
+        }
+
+        @Override
+        public void runFinished(String status, Duration duration) {
+          recorded.add("finished " + status);
+        }
+      };
+
   private RunWatcher watcher(Supplier<List<CompanyBoard>> targets) {
     InMemory.Transactions transactions = new InMemory.Transactions();
     IngestTarget ingest =
@@ -60,7 +94,9 @@ class RunWatcherTest {
             new InMemory.TargetStates(),
             transactions,
             List.of(sink),
-            clock);
+            clock,
+            Tracer.NOOP,
+            metrics);
     DispatchOutbox dispatch =
         new DispatchOutbox(
             List.of(sink),
@@ -68,9 +104,12 @@ class RunWatcherTest {
             transactions,
             new BackoffPolicy(Duration.ofSeconds(30), Duration.ofHours(1), 8, 0),
             clock,
-            () -> 0.0);
+            () -> 0.0,
+            Tracer.NOOP,
+            metrics);
     PruneData prune = new PruneData(postings, outbox, runs, RetentionPolicy.defaults(), clock);
-    return new RunWatcher(lock, targets::get, ingest, dispatch, prune, runs, outbox, clock);
+    return new RunWatcher(
+        lock, targets::get, ingest, dispatch, prune, runs, outbox, clock, Tracer.NOOP, metrics);
   }
 
   @Test
@@ -85,6 +124,14 @@ class RunWatcherTest {
     assertThat(run.outboxDelivered()).isEqualTo(1);
     assertThat(runs.runs.get(run.id())).isEqualTo(run);
     assertThat(lock.releases).isEqualTo(1);
+    assertThat(recorded)
+        .containsExactly(
+            "fetched greenhouse false",
+            "failed greenhouse",
+            "fetched greenhouse true",
+            "ok greenhouse 1/0/0",
+            "dispatched test 1/0",
+            "finished partial");
   }
 
   @Test

@@ -11,7 +11,7 @@
 # a bare `up` with a profile would also start the plain watcher:
 #
 #   Observability (Grafana + Tempo/Loki/Prometheus + OTel collector in one container;
-#   traces at http://localhost:3000):
+#   traces and the "Job posting watcher" dashboard at http://localhost:3000):
 #     docker compose --profile observability up --build otel-lgtm mailpit watcher-otel
 #
 #   Integrated mode against a WireMock stub of the assistant (no watchlist.yml needed;
@@ -79,6 +79,10 @@ services:
       - "127.0.0.1:3000:3000"   # Grafana UI
       - "127.0.0.1:4317:4317"   # OTLP/gRPC
       - "127.0.0.1:4318:4318"   # OTLP/HTTP
+    volumes:
+      # The watcher dashboard, next to the image's own (only the provider file is overlaid).
+      - ./docker/grafana/provider.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/job-posting-watcher.yaml:ro
+      - ./docker/grafana/job-posting-watcher.json:/etc/job-posting-watcher/dashboards/job-posting-watcher.json:ro
 
   watcher-otel:
     extends: watcher

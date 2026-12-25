@@ -1,0 +1,8 @@
+# Loads the watcher dashboard into the local Grafana (observability Compose profile).
+apiVersion: 1
+
+providers:
+  - name: job-posting-watcher
+    type: file
+    options:
+      path: /etc/job-posting-watcher/dashboards
