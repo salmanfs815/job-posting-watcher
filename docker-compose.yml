@@ -41,7 +41,7 @@ services:
       retries: 30
 
   mailpit:
-    image: axllent/mailpit:v1.33.1
+    image: axllent/mailpit:v1.35.1
     ports:
       - "127.0.0.1:8025:8025"   # web UI
       - "127.0.0.1:1025:1025"   # SMTP
@@ -101,7 +101,7 @@ services:
   # WireMock stand-in for the assistant's /internal/* API (mappings and caveats in
   # docker/assistant-stub/). HMAC signatures are not verified by the stub.
   assistant-stub:
-    image: wiremock/wiremock:3.13.2
+    image: wiremock/wiremock:3.13.3-1
     profiles: ["assistant-stub"]
     ports:
       - "127.0.0.1:8089:8080"   # stub API + /__admin request journal
