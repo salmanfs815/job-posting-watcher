@@ -348,7 +348,7 @@
     {
       "id": 6,
       "title": "Last run duration",
-      "description": "Longest of the latest runs, one per final status.",
+      "description": "How long the most recent run took.",
       "type": "stat",
       "datasource": {
         "type": "prometheus",
@@ -367,9 +367,9 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max(last_over_time(watcher_run_duration_seconds[$__range]))",
-          "instant": true,
-          "range": false,
+          "expr": "max(max_over_time(watcher_run_duration_seconds[$__interval]))",
+          "instant": false,
+          "range": true,
           "legendFormat": ""
         }
       ],
