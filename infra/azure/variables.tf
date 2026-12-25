@@ -193,7 +193,7 @@ variable "smtp_starttls" {
 # --- Observability (optional) -----------------------------------------------------------------
 
 variable "otel_exporter_otlp_endpoint" {
-  description = "OTLP/HTTP endpoint for traces (OTEL_EXPORTER_OTLP_ENDPOINT). Empty = no exporter configured. Nothing free is wired up in Azure by default; local Grafana is in docker-compose.yml."
+  description = "OTLP/HTTP endpoint for traces and metrics (OTEL_EXPORTER_OTLP_ENDPOINT). Empty = no exporter configured. Nothing free is wired up in Azure by default; local Grafana is in docker-compose.yml."
   type        = string
   default     = ""
 }

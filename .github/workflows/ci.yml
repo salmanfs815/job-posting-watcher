@@ -41,6 +41,6 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-      # Build only; publishing the image is Phase 2 (release workflow).
+      # Build only; the release workflow publishes the image.
       - name: Build Docker image
         run: docker build --tag job-posting-watcher:ci .

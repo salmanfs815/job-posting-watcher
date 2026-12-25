@@ -123,10 +123,19 @@ the first release run publishes it, set the package visibility to **public** (Gi
    az containerapp job execution list --name job-posting-watcher --resource-group rg-job-assist -o table
    ```
 
-   Then read the execution's logs in the portal (job → Execution history → console logs). A
-   good first run: Flyway migrates the Neon database, targets are fetched from the assistant,
-   and postings are pushed back. If the assistant has no watch targets yet, the run is a
-   successful no-op.
+   There is no Log Analytics workspace, so console logs are not kept. Ask the database instead, in
+   Neon's SQL editor:
+
+   ```sql
+   select started_at, exit_status, targets_succeeded, targets_failed,
+          postings_created, outbox_delivered, outbox_failed, error
+   from run order by started_at desc limit 5;
+   ```
+
+   A good first run is `SUCCEEDED`: Flyway migrated the database, the targets came from the assistant,
+   and the postings were pushed back. If the assistant has no watch targets yet, the counts are all 0.
+   `FAILED` with an `error` means that the process stopped before the run began. An execution that
+   failed and left no row could not reach the database: check the connection secrets.
 
 After that, every merge to `main` publishes a new image and points the job at it; the next
 scheduled execution picks it up. Updating the job does not start an execution.

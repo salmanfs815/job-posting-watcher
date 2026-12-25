@@ -25,7 +25,7 @@ runs on an in-process cron. Both modes call the same `RunWatcher` use case.
 - No HTTP server, no health endpoint, no idle memory. Start-up time matters a little more, and
   JVM start-up of a few seconds is acceptable at this frequency.
 - A short-lived process cannot be scraped for metrics and must flush telemetry before exiting
-  (handled in Phase 2 with OTLP push).
+  (OTLP push: ADRs 0008 and 0009).
 - Overlap is possible if a run outlasts the schedule or someone triggers one by hand; a Postgres
   advisory lock makes the second run exit cleanly.
 - The exit code carries the outcome: `0` for succeeded or partial runs, `1` for failed runs, so

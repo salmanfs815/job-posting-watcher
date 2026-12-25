@@ -5,7 +5,7 @@
 
 ## Context
 
-A detected change must reach every sink (the email digest now, the assistant's API in Phase 2)
+A detected change must reach every sink (the email digest, the assistant's API)
 even if a sink is down, the process crashes mid-run, or the run is retried. Writing the posting
 and then calling a sink is a dual write: a crash between the two loses the event or sends it
 without the state that justifies it.
