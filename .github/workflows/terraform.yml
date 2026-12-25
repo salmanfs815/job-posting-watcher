@@ -1,8 +1,8 @@
 name: Terraform (Azure)
 
-# Mirrors the assistant repo's Terraform workflow: fmt/validate/test on every change, a plan
-# commented on PRs, and an apply on main gated by the production environment's required
-# reviewers. State is in HCP Terraform (Local execution mode); Azure auth is OIDC.
+# fmt/validate/test on every change, and a plan: commented on pull requests, and on main shown on
+# the run's summary page. If the plan on main has changes, the apply waits for the production
+# environment's required reviewers, and then applies that plan or nothing. State is in HCP Terraform (Local execution mode); Azure auth is OIDC.
 # One-time setup: infra/azure/README.md.
 
 on:
@@ -10,11 +10,13 @@ on:
     branches: [main]
     paths:
       - "infra/azure/**"
+      - "!infra/azure/README.md"
       - ".github/workflows/terraform.yml"
   push:
     branches: [main]
     paths:
       - "infra/azure/**"
+      - "!infra/azure/README.md"
       - ".github/workflows/terraform.yml"
   workflow_dispatch:
 
@@ -133,9 +135,12 @@ jobs:
     # Fork PRs get no OIDC token or secrets, so they cannot plan against production.
     if: >-
       needs.config.outputs.ready == 'true' &&
-      github.event_name == 'pull_request' &&
-      github.event.pull_request.head.repo.full_name == github.repository
+      (github.ref == 'refs/heads/main' ||
+       github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
+    outputs:
+      changes: ${{ steps.plan.outputs.changes }}
+      fingerprint: ${{ steps.plan.outputs.fingerprint }}
     permissions:
       contents: read
       id-token: write
@@ -151,18 +156,51 @@ jobs:
       - name: Plan
         id: plan
         run: |
-          set -o pipefail
-          terraform plan -no-color -lock-timeout=5m -out=tfplan 2>&1 | tee plan.txt
+          # Exit codes with -detailed-exitcode: 0 = no changes, 1 = error, 2 = changes.
+          set +e
+          terraform plan -no-color -lock-timeout=5m -detailed-exitcode -out=tfplan 2>&1 | tee plan.txt
+          code=${PIPESTATUS[0]}
+          set -e
+          case "$code" in
+            0) changes=false ;;
+            2) changes=true ;;
+            *) exit 1 ;;
+          esac
+          # The plan file is not handed to the apply job: it holds secrets in the clear, and anyone
+          # can download an artifact of a public repository. The apply job plans again and compares
+          # this fingerprint of the readable plan, in which secrets are hidden.
+          fingerprint=$(terraform show -no-color tfplan | sha256sum | cut -d' ' -f1)
+          {
+            echo "changes=$changes"
+            echo "fingerprint=$fingerprint"
+          } >> "$GITHUB_OUTPUT"
         continue-on-error: true
       - name: Summarise plan
         id: summary
+        env:
+          OUTCOME: ${{ steps.plan.outcome }}
         run: |
+          # The repository is public: keep account identifiers out of the summary and the comment.
+          for name in ARM_SUBSCRIPTION_ID ARM_TENANT_ID ARM_CLIENT_ID; do
+            sed -i "s/${!name}/<$name>/g" plan.txt
+          done
+          summary=$(grep -E '^(Plan:|No changes\.|Error:)' plan.txt || echo 'See the full plan.')
           {
             echo 'summary<<EOF'
-            grep -E '^(Plan:|No changes\.|Error:)' plan.txt || echo 'Plan did not complete.'
+            echo "$summary"
             echo 'EOF'
           } >> "$GITHUB_OUTPUT"
+          {
+            echo "### Terraform plan (infra/azure): $OUTCOME"
+            echo
+            echo "**$summary**"
+            echo
+            echo '```hcl'
+            cat plan.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Comment plan on the pull request
+        if: github.event_name == 'pull_request'
         uses: actions/github-script@v9
         env:
           SUMMARY: ${{ steps.summary.outputs.summary }}
@@ -171,11 +209,6 @@ jobs:
           script: |
             const fs = require("fs");
             let plan = fs.readFileSync("infra/azure/plan.txt", "utf8");
-            // The repository is public: keep account identifiers out of the comment.
-            for (const name of ["ARM_SUBSCRIPTION_ID", "ARM_TENANT_ID", "ARM_CLIENT_ID"]) {
-              const value = process.env[name];
-              if (value) plan = plan.replaceAll(value, `<${name}>`);
-            }
             const limit = 60000;
             if (plan.length > limit) plan = plan.slice(0, limit) + "\n… (truncated, see the workflow log)";
             const marker = "<!-- terraform-plan:azure -->";
@@ -201,7 +234,7 @@ jobs:
             } else {
               await github.rest.issues.createComment({ owner, repo, issue_number, body });
             }
-      # After the comment, so a refused plan can still be read on the pull request.
+      # After the summary and comment, so a refused plan can still be read.
       - name: Refuse a destructive plan
         run: |
           if grep -qE 'must be replaced|will be destroyed' plan.txt; then
@@ -214,13 +247,12 @@ jobs:
 
   apply:
     name: Terraform apply
-    needs: [check, config]
-    if: >-
-      needs.config.outputs.ready == 'true' &&
-      github.ref == 'refs/heads/main' &&
-      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    needs: plan
+    # Nothing to approve when the plan has no changes.
+    if: github.ref == 'refs/heads/main' && needs.plan.outputs.changes == 'true'
     runs-on: ubuntu-latest
-    # Required reviewers on this environment gate every apply.
+    # Required reviewers on this environment gate every apply. The plan to review is on the run's
+    # summary page.
     environment: production
     permissions:
       contents: read
@@ -233,10 +265,17 @@ jobs:
           terraform_wrapper: false
       - name: Init
         run: terraform init
-      - name: Plan
+      # The state or a setting can change while the run waits for approval.
+      - name: Plan again and compare with the approved plan
+        env:
+          APPROVED: ${{ needs.plan.outputs.fingerprint }}
         run: |
-          set -o pipefail
-          terraform plan -no-color -lock-timeout=5m -out=tfplan 2>&1 | tee plan.txt
+          terraform plan -no-color -lock-timeout=5m -out=tfplan
+          terraform show -no-color tfplan > plan.txt
+          if [ "$(sha256sum < plan.txt | cut -d' ' -f1)" != "$APPROVED" ]; then
+            echo "::error::The plan is no longer the one that was approved. Nothing was applied. Run this workflow again and review the new plan."
+            exit 1
+          fi
           if grep -qE 'must be replaced|will be destroyed' plan.txt; then
             echo "::error::The plan destroys or replaces resources. Refusing to apply."
             exit 1
