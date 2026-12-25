@@ -32,7 +32,7 @@ zero in every process. A counter that sends one sample per process and then rest
 | `watcher.postings` | counter | `source`, `change` (created, updated, closed) |
 | `watcher.target.failures` | counter | `source` |
 | `watcher.outbox.events` | counter | `sink`, `outcome` (delivered, failed, retrying, suppressed) |
-| `watcher.fetch.duration` | histogram, s | `source`, `outcome` (success, failure) |
+| `watcher.fetch.duration` | histogram, s | `source`, `outcome` (success, not_modified, failure) |
 | `watcher.run.duration` | gauge, s | `status` |
 
 ## Alternatives considered

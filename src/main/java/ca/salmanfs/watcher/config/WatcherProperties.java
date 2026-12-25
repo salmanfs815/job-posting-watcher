@@ -84,13 +84,14 @@ public record WatcherProperties(
       @NotNull @DurationMin(millis = 1) @DefaultValue("20s") Duration retryMaxDelay,
       @NotNull @DurationMin(millis = 0) @DefaultValue("60s") Duration maxRetryAfter,
       @NotNull @DurationMin(millis = 1) @DefaultValue("1s") Duration minRequestInterval,
+      @NotNull @DurationMin(millis = 0) @DefaultValue("24h") Duration fullFetchInterval,
       @Valid @NotNull @DefaultValue CircuitBreaker circuitBreaker) {}
 
   /** Per-host circuit breaker over a count-based sliding window. */
   public record CircuitBreaker(
       @DecimalMin("1") @DecimalMax("100") @DefaultValue("50") float failureRatePercent,
       @Min(2) @DefaultValue("10") int windowSize,
-      @Min(1) @DefaultValue("6") int minimumCalls,
+      @Min(1) @DefaultValue("10") int minimumCalls,
       @NotNull @DurationMin(millis = 1) @DefaultValue("60s") Duration openDuration) {}
 
   /** Base URLs of the job-board APIs; overridden only by tests and stubs. */

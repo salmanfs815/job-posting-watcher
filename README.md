@@ -213,6 +213,7 @@ erDiagram
     timestamptz last_failure_at
     int consecutive_failures
     text last_etag
+    timestamptz last_full_fetch_at "null: do not send the ETag"
   }
   outbox {
     bigint id PK
@@ -253,7 +254,11 @@ erDiagram
   connection errors, 5xx and 429, waiting at least as long as `Retry-After` asks (up to a limit,
   beyond which the board fails for this run instead of blocking it). Deliveries:
   `next_attempt_at = now + min(base × 2^attempts, cap) + jitter`, then `FAILED` after 8 attempts.
-- **Circuit breakers** per job-board host stop calling a host that keeps failing.
+- **Circuit breakers** per job-board host stop calling a host that keeps failing. How the limits
+  fit together: [tuning notes](docs/tuning.md).
+- **Conditional requests.** Unchanged Greenhouse and Ashby boards can answer `304 Not Modified`. That
+  counts as a complete fetch with no changes, never as an empty board, and each board is still read
+  in full once a day ([ADR 0010](docs/adr/0010-conditional-requests.md)).
 - **Transactional outbox.** Posting changes and their outbox rows commit in one transaction, and
   rows are claimed with `FOR UPDATE SKIP LOCKED`, so nothing is lost and nothing is sent twice
   by two dispatchers ([ADR 0002](docs/adr/0002-transactional-outbox.md)).
@@ -335,3 +340,4 @@ traces and the "Job posting watcher" dashboard at <http://localhost:3000>. See t
 | [0007](docs/adr/0007-hmac-service-to-service-auth.md) | HMAC service-to-service auth to the assistant |
 | [0008](docs/adr/0008-opentelemetry-tracing.md) | OpenTelemetry tracing: span events, links across the outbox |
 | [0009](docs/adr/0009-opentelemetry-metrics-one-export-per-run.md) | OpenTelemetry metrics, exported once per run |
+| [0010](docs/adr/0010-conditional-requests.md) | Conditional requests, with "not modified" as its own result |

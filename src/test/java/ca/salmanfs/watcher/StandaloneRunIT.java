@@ -2,6 +2,8 @@ package ca.salmanfs.watcher;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.matching;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
@@ -142,6 +144,29 @@ class StandaloneRunIT {
     assertThat(second.outboxDelivered()).isZero();
     assertThat(smtp.getReceivedMessages()).as("nothing re-sent").hasSize(1);
     assertThat(count("SELECT count(*) FROM run WHERE exit_status = 'SUCCEEDED'")).isEqualTo(2);
+  }
+
+  @Test
+  void boardAnsweringNotModifiedKeepsItsPostingsOpen() {
+    boards.stubFor(
+        get(urlPathEqualTo("/v1/boards/examplecorp/jobs"))
+            .willReturn(
+                okJson(Fixtures.read("greenhouse/board.json")).withHeader("ETag", "W/\"v1\"")));
+    runWatcher.run("once");
+    boards.stubFor(
+        get(urlPathEqualTo("/v1/boards/examplecorp/jobs"))
+            .withHeader("If-None-Match", matching("W/\"v1.*"))
+            .willReturn(aResponse().withStatus(304)));
+
+    Run run = runWatcher.run("once");
+
+    assertThat(run.status()).isEqualTo(RunStatus.SUCCEEDED);
+    assertThat(run.postingsClosed()).isZero();
+    assertThat(count("SELECT count(*) FROM posting WHERE closed_at IS NOT NULL")).isZero();
+    boards.verify(
+        1,
+        getRequestedFor(urlPathEqualTo("/v1/boards/examplecorp/jobs"))
+            .withHeader("If-None-Match", matching("W/\"v1.*")));
   }
 
   @Test

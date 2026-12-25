@@ -66,7 +66,7 @@ class OtelMetricsTest {
     metrics.targetSucceeded("lever", 3, 1, 0);
     metrics.targetSucceeded("lever", 2, 0, 0);
     metrics.targetFailed("ashby");
-    metrics.fetched("lever", true, Duration.ofMillis(300));
+    metrics.fetched("lever", "success", Duration.ofMillis(300));
     metrics.dispatched("email", 4, 0, 1, 0);
     metrics.runFinished("partial", Duration.ofSeconds(2));
 

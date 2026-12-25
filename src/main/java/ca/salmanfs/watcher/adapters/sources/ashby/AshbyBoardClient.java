@@ -7,6 +7,7 @@ import ca.salmanfs.watcher.adapters.sources.support.BoardJson;
 import ca.salmanfs.watcher.application.port.BoardFetchException;
 import ca.salmanfs.watcher.application.port.CompanyBoardClient;
 import ca.salmanfs.watcher.application.port.FetchResult;
+import ca.salmanfs.watcher.application.port.Validators;
 import ca.salmanfs.watcher.domain.CompanyBoard;
 import ca.salmanfs.watcher.domain.Platform;
 import ca.salmanfs.watcher.domain.Posting;
@@ -41,13 +42,16 @@ public final class AshbyBoardClient implements CompanyBoardClient {
   }
 
   @Override
-  public FetchResult fetch(CompanyBoard board) {
+  public FetchResult fetch(CompanyBoard board, Validators previous) {
     URI uri =
         UriComponentsBuilder.fromUriString(baseUrl)
             .path("/posting-api/job-board/{name}")
             .queryParam("includeCompensation", "true")
             .build(board.token());
-    BoardHttpClient.Response response = http.get(uri);
+    BoardHttpClient.Response response = http.get(uri, previous);
+    if (response.notModified()) {
+      return FetchResult.unchanged();
+    }
     Board parsed =
         BoardJson.parse(
             response.body(), new TypeReference<Board>() {}, "Ashby board " + board.token());
@@ -68,6 +72,6 @@ public final class AshbyBoardClient implements CompanyBoardClient {
         log.warn("Skipping an Ashby job of {}: {}", board.targetKey(), e.getMessage());
       }
     }
-    return new FetchResult(postings, unmapped == 0, response.etag(), response.lastModified());
+    return new FetchResult(postings, unmapped == 0, response.validators());
   }
 }

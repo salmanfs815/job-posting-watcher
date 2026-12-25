@@ -57,10 +57,11 @@ watcher:
     retry-max-delay: 20s
     max-retry-after: 60s     # a longer Retry-After fails the target for this run
     min-request-interval: 1s # per host
+    full-fetch-interval: 24h # trust "304 Not Modified" this long; 0 = never ask conditionally
     circuit-breaker:
       failure-rate-percent: 50
       window-size: 10
-      minimum-calls: 6
+      minimum-calls: 10      # one dead board makes max-attempts (4) failed calls: 40%, no trip
       open-duration: 60s
   sources:
     greenhouse:

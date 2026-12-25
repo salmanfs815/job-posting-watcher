@@ -3,6 +3,7 @@ package ca.salmanfs.watcher.application;
 import static ca.salmanfs.watcher.domain.TestPostings.ACME;
 import static ca.salmanfs.watcher.domain.TestPostings.posting;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ca.salmanfs.watcher.application.port.BoardFetchException;
 import ca.salmanfs.watcher.application.port.CompanyBoardClient;
@@ -10,10 +11,12 @@ import ca.salmanfs.watcher.application.port.DeliveryResult;
 import ca.salmanfs.watcher.application.port.FetchResult;
 import ca.salmanfs.watcher.application.port.OutboxEntry;
 import ca.salmanfs.watcher.application.port.Sink;
+import ca.salmanfs.watcher.application.port.Validators;
 import ca.salmanfs.watcher.domain.CompanyBoard;
 import ca.salmanfs.watcher.domain.Platform;
 import ca.salmanfs.watcher.domain.PostingChange;
 import ca.salmanfs.watcher.domain.TestPostings;
+import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.List;
@@ -25,6 +28,7 @@ class IngestTargetTest {
 
   static final class ScriptedClient implements CompanyBoardClient {
     final Deque<Object> responses = new ArrayDeque<>();
+    final List<Validators> sent = new java.util.ArrayList<>();
 
     @Override
     public Platform platform() {
@@ -32,7 +36,8 @@ class IngestTargetTest {
     }
 
     @Override
-    public FetchResult fetch(CompanyBoard board) {
+    public FetchResult fetch(CompanyBoard board, Validators previous) {
+      sent.add(previous);
       Object next = responses.removeFirst();
       if (next instanceof RuntimeException error) {
         throw error;
@@ -57,6 +62,8 @@ class IngestTargetTest {
       return Map.of();
     }
   }
+
+  private static final Validators ETAG = new Validators("\"etag\"", null);
 
   private final ScriptedClient client = new ScriptedClient();
   private final InMemory.Postings postings = new InMemory.Postings();
@@ -116,7 +123,7 @@ class IngestTargetTest {
   @Test
   void incompleteFetchSkipsClosureDetection() {
     client.responses.add(FetchResult.complete(List.of(posting("1"), posting("2"))));
-    client.responses.add(new FetchResult(List.of(posting("1")), false, "\"etag\"", null));
+    client.responses.add(new FetchResult(List.of(posting("1")), false, ETAG));
     ingest.ingest(ACME);
 
     TargetResult result = ingest.ingest(ACME);
@@ -124,7 +131,53 @@ class IngestTargetTest {
     assertThat(result.closureChecked()).isFalse();
     assertThat(result.closed()).isZero();
     assertThat(postings.isClosed(posting("2").key())).isFalse();
-    assertThat(states.etags).containsEntry("greenhouse:acme", "\"etag\"");
+    assertThat(states.validators).as("a 304 must never refer to this listing").isEmpty();
+  }
+
+  @Test
+  void notModifiedClosesNothingAndEmitsNothing() {
+    client.responses.add(new FetchResult(List.of(posting("1"), posting("2")), true, ETAG));
+    client.responses.add(FetchResult.unchanged());
+    ingest.ingest(ACME);
+    int queued = outbox.rows.size();
+    clock.advance(Duration.ofHours(3));
+
+    TargetResult result = ingest.ingest(ACME);
+
+    assertThat(client.sent).containsExactly(Validators.NONE, ETAG);
+    assertThat(result.success()).isTrue();
+    assertThat(result.closed()).isZero();
+    assertThat(outbox.rows).hasSize(queued);
+    assertThat(postings.rows.values())
+        .hasSize(2)
+        .allSatisfy(row -> {
+          assertThat(row.closedAt()).isNull();
+          assertThat(row.lastSeenAt()).isEqualTo(clock.now());
+        });
+  }
+
+  @Test
+  void boardIsReadInFullAgainAfterTheInterval() {
+    client.responses.add(new FetchResult(List.of(posting("1")), true, ETAG));
+    client.responses.add(FetchResult.unchanged());
+    client.responses.add(new FetchResult(List.of(), true, ETAG));
+    ingest.ingest(ACME);
+    clock.advance(Duration.ofHours(23));
+    ingest.ingest(ACME);
+    clock.advance(Duration.ofHours(2));
+
+    TargetResult result = ingest.ingest(ACME);
+
+    assertThat(client.sent)
+        .as("a 304 does not extend the interval")
+        .containsExactly(Validators.NONE, ETAG, Validators.NONE);
+    assertThat(result.closed()).as("a listing that really is empty still closes").isEqualTo(1);
+  }
+
+  @Test
+  void notModifiedCannotBeReadAsAnEmptyListing() {
+    assertThatThrownBy(() -> FetchResult.unchanged().postings())
+        .isInstanceOf(IllegalStateException.class);
   }
 
   @Test
