@@ -6,8 +6,8 @@ looking for.
 Many companies publish their careers pages through applicant tracking systems (Greenhouse, Lever,
 Ashby) that expose public JSON job-board APIs. The watcher polls those boards on a schedule,
 works out which postings are new, changed or closed since the last run, and delivers them
-reliably: one email digest per run filtered by your keywords and locations. In integrated mode
-(Phase 2) it also feeds every change to the
+reliably: one email digest per run filtered by your keywords and locations. In integrated
+mode it also feeds every change to the
 [AI Job Application Assistant](https://github.com/salmanfs815/ai-job-app-assist), which matches
 postings to each of its users.
 
@@ -16,13 +16,11 @@ engineers who want a compact, tested example of enterprise integration patterns 
 and Spring Boot: idempotency, partial-failure isolation, retries with backoff, circuit breakers
 and the transactional outbox.
 
-> Status: **Phase 2 (integration and cloud)** is implemented: assistant watch-target source and
-> sink with HMAC auth, contract tests, OpenTelemetry tracing across the outbox gap, Terraform for
-> the Container Apps job, and GHCR release workflows. The first scheduled cloud run follows the
-> one-time setup in [`infra/azure/README.md`](infra/azure/README.md). Dashboards and hardening are
-> Phase 3.
+**See it work:** [a two-minute demo](docs/demo.md) that breaks the mail server and loses nothing.
 
-<!-- A screenshot of the digest email will be added in Phase 3 (docs/images/digest.png). -->
+![A digest email listing five new postings at two companies](docs/images/digest.png)
+
+*One digest, shown in the local mail catcher. The companies and postings are made up.*
 
 ---
 
@@ -36,10 +34,12 @@ flowchart LR
     D --> S[(Save changes and<br/>'to send' notes together)]
     S --> E[Send pending notes]
   end
+  U[Assistant users'<br/>watched boards] -. integrated mode .-> F
   GH[Greenhouse] --> F
   LV[Lever] --> F
   AB[Ashby] --> F
   E --> M[Digest email]
+  E -. integrated mode .-> A[AI Job Application<br/>Assistant]
 ```
 
 In plain language, every run:
@@ -63,30 +63,36 @@ In plain language, every run:
 
 ### Quick start
 
-Requires Docker. From a clean clone:
+Requires Docker. The commands work in PowerShell and in bash:
 
 ```bash
+git clone https://github.com/salmanfs815/job-posting-watcher.git
+cd job-posting-watcher
 cp watchlist.example.yml watchlist.yml
-```
-
-```bash
-docker compose up --build
+docker compose up --build -d
 ```
 
 Then open <http://localhost:8025> (Mailpit) to read the digest. Run again with
-`docker compose run --rm watcher`: nothing new is sent.
+`docker compose run --rm watcher`: nothing new is sent. `docker compose down -v` removes everything,
+the local database included.
 
-To build and test without Docker Compose (Java 21; Docker is still needed for Testcontainers):
+| Also try | Command |
+|---|---|
+| Traces and a dashboard at <http://localhost:3000> | `docker compose --profile observability up --build -d otel-lgtm mailpit watcher-otel` |
+| Integrated mode against a stub of the assistant (after `docker compose down -v`, because only new postings are pushed) | `docker compose --profile assistant-stub up --build -d assistant-stub watcher-assistant-stub` |
 
-```bash
-./mvnw verify
-```
+![The local Grafana dashboard after a handful of runs](docs/images/dashboard.png)
+
+*Eight local runs against stub boards: one board failed once, and one mail outage was retried.*
+
+To build and test without Docker Compose (Java 21; Docker is still needed for Testcontainers), run
+`./mvnw verify`, or `.\mvnw.cmd verify` in PowerShell.
 
 ### Stack
 
-Java 21 · Spring Boot 4.1 (Spring Framework 7, Jackson 3), non-web · `RestClient` on the JDK
+Java 21 · Spring Boot 4.2 (Spring Framework 7, Jackson 3), non-web · `RestClient` on the JDK
 HTTP client · Resilience4j · Spring JDBC `JdbcClient` + Flyway on PostgreSQL 17 · Spring Mail +
-Thymeleaf · JUnit 6, Testcontainers 2, WireMock, GreenMail, ArchUnit · Spotless, JaCoCo.
+Thymeleaf · OpenTelemetry SDK · JUnit 6, Testcontainers 2, WireMock, GreenMail, ArchUnit · Spotless, JaCoCo.
 
 ### Configuration reference
 
@@ -133,13 +139,14 @@ flowchart TB
     RW[RunWatcher] --> IT[IngestTarget]
     RW --> DO[DispatchOutbox]
     RW --> PD[PruneData]
-    ports{{CompanyBoardClient · WatchTargetSource · PostingRepository<br/>OutboxRepository · RunRepository · Sink · RunLock · UnitOfWork · Clock}}
+    ports{{CompanyBoardClient · WatchTargetSource · PostingRepository<br/>WatchTargetStateRepository · OutboxRepository · RunRepository<br/>Sink · RunLock · UnitOfWork · Clock · Tracer · Metrics}}
   end
   subgraph adapters
     SRC[sources: greenhouse · lever · ashby]
-    TGT[targets: yaml]
+    TGT[targets: yaml · assistant]
     PER[persistence: postgres JDBC]
-    SNK[sinks: email]
+    SNK[sinks: email · assistant]
+    TEL[telemetry: OpenTelemetry]
   end
   config[config: Spring wiring + validated properties] --> application
   config --> adapters
@@ -157,7 +164,7 @@ sequenceDiagram
   participant C as Board client
   participant DB as Postgres
   participant D as DispatchOutbox
-  participant K as Sink (email)
+  participant K as Sink (email, assistant)
   R->>L: pg_try_advisory_lock
   alt another run holds it
     L-->>R: false → exit cleanly
@@ -165,18 +172,23 @@ sequenceDiagram
   R->>DB: insert run (RUNNING)
   R->>S: load boards
   loop each board, isolated
-    R->>C: fetch (rate limit → breaker → retry)
-    C-->>R: postings, complete?
-    R->>DB: BEGIN; read known; upsert/close postings;<br/>insert outbox rows; COMMIT
+    R->>C: fetch, "changed since?" (rate limit → breaker → retry)
+    alt not modified (304)
+      C-->>R: not modified
+      R->>DB: mark the open postings as seen
+    else full answer
+      C-->>R: postings, complete?
+      R->>DB: one transaction: read known postings,<br/>upsert and close, insert outbox rows
+    end
   end
   R->>D: dispatch
   loop each sink, batch by batch
-    D->>DB: BEGIN; SELECT … FOR UPDATE SKIP LOCKED
+    D->>DB: begin, SELECT … FOR UPDATE SKIP LOCKED
     D->>K: deliver batch
     K-->>D: per-row result
-    D->>DB: mark DELIVERED / retry later / FAILED; COMMIT
+    D->>DB: mark DELIVERED / retry later / FAILED, commit
   end
-  R->>DB: prune; update run (SUCCEEDED / PARTIAL / FAILED)
+  R->>DB: prune, update run (SUCCEEDED / PARTIAL / FAILED)
   R->>L: unlock
 ```
 
@@ -295,10 +307,8 @@ HCP Terraform state. One-time setup and first-run steps:
 [`infra/azure/README.md`](infra/azure/README.md). See
 [ADR 0001](docs/adr/0001-scheduled-job.md) and [ADR 0004](docs/adr/0004-postgres-on-neon.md).
 
-Local integrated demo: `docker compose --profile assistant-stub up` serves a WireMock stub of the
-assistant's internal API; `docker compose --profile observability up` adds Grafana/OTel with
-traces and the "Job posting watcher" dashboard at <http://localhost:3000>. See the header of
-[`docker-compose.yml`](docker-compose.yml) for exact commands.
+There is no log store in Azure (it would cost money). To see how the cloud runs are doing, query the
+`run` table; to see traces and metrics, run it locally.
 
 ### Responsible use
 
@@ -318,14 +328,6 @@ traces and the "Job posting watcher" dashboard at <http://localhost:3000>. See t
   to the assistant in integrated mode).
 - Delivery is at-least-once: if the process dies after SMTP accepted a digest but before the rows
   were marked delivered, the next run sends that digest again.
-
-### Roadmap
-
-- **Phase 2 (done):** OpenTelemetry tracing across the outbox gap; assistant watch-target source
-  and sink with HMAC auth; contract tests; Terraform and release workflows. Remaining: the first
-  scheduled cloud run after one-time setup.
-- **Phase 3:** metrics and a provisioned Grafana dashboard; conditional requests (ETags);
-  tuning notes; final README with screenshot and demo script; remaining ADRs.
 
 ### Decision records
 

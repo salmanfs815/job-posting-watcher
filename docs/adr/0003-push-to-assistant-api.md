@@ -1,6 +1,6 @@
 # 3. Push to the assistant's API, not a shared database
 
-- Status: accepted (implemented in Phase 2)
+- Status: accepted
 - Date: 2026-11-09
 
 ## Context
