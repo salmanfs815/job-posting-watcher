@@ -233,6 +233,7 @@ erDiagram
     int postings_created
     int outbox_delivered
     text exit_status
+    text error "start-up failures only"
   }
   watch_target_state ||--o{ posting : "target_key"
   posting ||--o{ outbox : "payload.posting.key"
@@ -258,6 +259,10 @@ erDiagram
   by two dispatchers ([ADR 0002](docs/adr/0002-transactional-outbox.md)).
 - **No overlapping runs.** A session-level `pg_try_advisory_lock`; a second run exits cleanly.
   The lock disappears with the session if a process dies.
+- **Start-up failures are recorded.** A process that dies before its run starts (invalid
+  configuration, failed migration) writes a `FAILED` row to `run` with a short `error`: a category
+  and exception type, never the raw message, which could contain hosts or user names. If the
+  database itself is unreachable, only the exit code and the log show it.
 
 ### Testing approach
 

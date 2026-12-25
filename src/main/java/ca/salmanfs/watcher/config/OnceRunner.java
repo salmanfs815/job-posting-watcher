@@ -2,8 +2,6 @@ package ca.salmanfs.watcher.config;
 
 import ca.salmanfs.watcher.application.RunWatcher;
 import ca.salmanfs.watcher.domain.Run;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.ExitCodeGenerator;
@@ -19,8 +17,6 @@ import org.springframework.stereotype.Component;
     "'${watcher.mode:once}'.equalsIgnoreCase('once') and ${watcher.runner-enabled:true}")
 public class OnceRunner implements ApplicationRunner, ExitCodeGenerator {
 
-  private static final Logger log = LoggerFactory.getLogger(OnceRunner.class);
-
   private final RunWatcher runWatcher;
   private volatile int exitCode;
 
@@ -30,13 +26,10 @@ public class OnceRunner implements ApplicationRunner, ExitCodeGenerator {
 
   @Override
   public void run(ApplicationArguments args) {
-    try {
-      Run run = runWatcher.run("once");
-      exitCode = run.status().exitCode();
-    } catch (RuntimeException e) {
-      log.error("The run failed before it could record an outcome", e);
-      exitCode = 1;
-    }
+    // An exception here means the run died before it could record an outcome. It is left to fail
+    // the application, so StartupFailureListener records it and the process exits with 1.
+    Run run = runWatcher.run("once");
+    exitCode = run.status().exitCode();
   }
 
   @Override

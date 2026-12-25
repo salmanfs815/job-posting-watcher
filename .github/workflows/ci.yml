@@ -26,11 +26,6 @@ jobs:
           java-version: "21"
           cache: maven
 
-      # mvnw is committed without the executable bit; restore it for the runner.
-      # Remove once the mode fix lands in the repo (see linked issue).
-      - name: Make Maven wrapper executable
-        run: chmod +x mvnw
-
       # Spotless check, unit tests (surefire), integration tests (failsafe +
       # Testcontainers; Docker is available on GitHub-hosted runners) and the
       # JaCoCo coverage gate are all bound to the verify lifecycle in pom.xml.

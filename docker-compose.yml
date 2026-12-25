@@ -73,7 +73,7 @@ services:
   # Grafana's all-in-one OpenTelemetry backend (Grafana, Tempo, Loki, Prometheus and an OTel
   # collector). Local only; nothing like this runs in Azure ($0 constraint).
   otel-lgtm:
-    image: grafana/otel-lgtm:latest
+    image: grafana/otel-lgtm:0.44.0
     profiles: ["observability"]
     ports:
       - "127.0.0.1:3000:3000"   # Grafana UI
@@ -97,7 +97,7 @@ services:
   # WireMock stand-in for the assistant's /internal/* API (mappings and caveats in
   # docker/assistant-stub/). HMAC signatures are not verified by the stub.
   assistant-stub:
-    image: wiremock/wiremock:latest
+    image: wiremock/wiremock:3.13.2
     profiles: ["assistant-stub"]
     ports:
       - "127.0.0.1:8089:8080"   # stub API + /__admin request journal
