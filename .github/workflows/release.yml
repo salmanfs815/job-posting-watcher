@@ -43,10 +43,6 @@ jobs:
           java-version: "21"
           cache: maven
 
-      # mvnw is committed without the executable bit; restore it for the runner.
-      - name: Make Maven wrapper executable
-        run: chmod +x mvnw
-
       # CI runs the same verify on main, but in parallel; never publish an image whose
       # tests have not passed in this workflow.
       - name: Verify
