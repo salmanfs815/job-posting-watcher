@@ -36,6 +36,6 @@ later run after an outage.
 ## Consequences
 
 - Trace and span ids appear in structured logs (`trace_id`, `span_id` MDC) alongside `run_id`.
-- Metrics (Micrometer/OTLP) are Phase 3; this ADR covers tracing only.
+- This ADR covers tracing only; metrics are in ADR 0009.
 - Link count per dispatch batch is capped by span limits (128); a batch of 100 rows from many
   runs could exceed it, in which case the oldest links are dropped — acceptable for debugging.

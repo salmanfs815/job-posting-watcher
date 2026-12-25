@@ -1,6 +1,7 @@
 package ca.salmanfs.watcher.application;
 
 import ca.salmanfs.watcher.application.port.Clock;
+import ca.salmanfs.watcher.application.port.Metrics;
 import ca.salmanfs.watcher.application.port.OutboxRepository;
 import ca.salmanfs.watcher.application.port.RunLock;
 import ca.salmanfs.watcher.application.port.RunRepository;
@@ -38,6 +39,7 @@ public final class RunWatcher {
   private final OutboxRepository outbox;
   private final Clock clock;
   private final Tracer tracer;
+  private final Metrics metrics;
 
   public RunWatcher(
       RunLock runLock,
@@ -48,7 +50,8 @@ public final class RunWatcher {
       RunRepository runs,
       OutboxRepository outbox,
       Clock clock,
-      Tracer tracer) {
+      Tracer tracer,
+      Metrics metrics) {
     this.runLock = runLock;
     this.targetSource = targetSource;
     this.ingestTarget = ingestTarget;
@@ -58,6 +61,7 @@ public final class RunWatcher {
     this.outbox = outbox;
     this.clock = clock;
     this.tracer = tracer;
+    this.metrics = metrics;
   }
 
   public RunWatcher(
@@ -78,7 +82,8 @@ public final class RunWatcher {
         runs,
         outbox,
         clock,
-        Tracer.NOOP);
+        Tracer.NOOP,
+        Metrics.NOOP);
   }
 
   /**
@@ -179,6 +184,9 @@ public final class RunWatcher {
       log.error("Could not record the outcome of run {}", run.id(), e);
     }
     logSummary(run, retrying);
+    metrics.runFinished(
+        run.status().name().toLowerCase(java.util.Locale.ROOT),
+        java.time.Duration.between(run.startedAt(), run.finishedAt()));
     return run;
   }
 

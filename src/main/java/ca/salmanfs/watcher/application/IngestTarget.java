@@ -3,6 +3,7 @@ package ca.salmanfs.watcher.application;
 import ca.salmanfs.watcher.application.port.Clock;
 import ca.salmanfs.watcher.application.port.CompanyBoardClient;
 import ca.salmanfs.watcher.application.port.FetchResult;
+import ca.salmanfs.watcher.application.port.Metrics;
 import ca.salmanfs.watcher.application.port.OutboxEvent;
 import ca.salmanfs.watcher.application.port.OutboxRepository;
 import ca.salmanfs.watcher.application.port.PostingRepository;
@@ -17,6 +18,7 @@ import ca.salmanfs.watcher.domain.Platform;
 import ca.salmanfs.watcher.domain.Posting;
 import ca.salmanfs.watcher.domain.PostingChange;
 import ca.salmanfs.watcher.domain.PostingKey;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.EnumMap;
 import java.util.List;
@@ -45,6 +47,7 @@ public final class IngestTarget {
   private final List<Sink> sinks;
   private final Clock clock;
   private final Tracer tracer;
+  private final Metrics metrics;
 
   public IngestTarget(
       List<CompanyBoardClient> clients,
@@ -54,7 +57,8 @@ public final class IngestTarget {
       UnitOfWork unitOfWork,
       List<Sink> sinks,
       Clock clock,
-      Tracer tracer) {
+      Tracer tracer,
+      Metrics metrics) {
     clients.forEach(client -> this.clients.put(client.platform(), client));
     this.postings = postings;
     this.outbox = outbox;
@@ -63,6 +67,7 @@ public final class IngestTarget {
     this.sinks = List.copyOf(sinks);
     this.clock = clock;
     this.tracer = tracer;
+    this.metrics = metrics;
   }
 
   public IngestTarget(
@@ -73,7 +78,16 @@ public final class IngestTarget {
       UnitOfWork unitOfWork,
       List<Sink> sinks,
       Clock clock) {
-    this(clients, postings, outbox, targetStates, unitOfWork, sinks, clock, Tracer.NOOP);
+    this(
+        clients,
+        postings,
+        outbox,
+        targetStates,
+        unitOfWork,
+        sinks,
+        clock,
+        Tracer.NOOP,
+        Metrics.NOOP);
   }
 
   public TargetResult ingest(CompanyBoard board) {
@@ -93,10 +107,12 @@ public final class IngestTarget {
         throw new IllegalStateException("No client is configured for " + board.platform().id());
       }
       // The fetch runs outside the transaction: no database connection is held during HTTP calls.
-      FetchResult fetched = client.fetch(board);
+      FetchResult fetched = timedFetch(client, board);
       span.attribute("fetch.posting_count", fetched.postings().size());
       span.attribute("fetch.complete", fetched.complete());
       TargetResult result = unitOfWork.inTransaction(() -> apply(board, fetched, span));
+      metrics.targetSucceeded(
+          board.platform().id(), result.created(), result.updated(), result.closed());
       log.info(
           "Ingested {}: fetched={} created={} updated={} closed={} closureChecked={}",
           board.targetKey(),
@@ -111,8 +127,21 @@ public final class IngestTarget {
       String error = describe(e);
       log.warn(
           "Target {} failed for this run; closure detection skipped: {}", board.targetKey(), error);
+      metrics.targetFailed(board.platform().id());
       recordFailure(board, error);
       return TargetResult.failed(board, error);
+    }
+  }
+
+  private FetchResult timedFetch(CompanyBoardClient client, CompanyBoard board) {
+    Instant start = clock.now();
+    boolean success = false;
+    try {
+      FetchResult fetched = client.fetch(board);
+      success = true;
+      return fetched;
+    } finally {
+      metrics.fetched(board.platform().id(), success, Duration.between(start, clock.now()));
     }
   }
 

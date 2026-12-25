@@ -2,6 +2,7 @@ package ca.salmanfs.watcher.application;
 
 import ca.salmanfs.watcher.application.port.Clock;
 import ca.salmanfs.watcher.application.port.DeliveryResult;
+import ca.salmanfs.watcher.application.port.Metrics;
 import ca.salmanfs.watcher.application.port.OutboxEntry;
 import ca.salmanfs.watcher.application.port.OutboxRepository;
 import ca.salmanfs.watcher.application.port.Sink;
@@ -35,6 +36,7 @@ public final class DispatchOutbox {
   private final Clock clock;
   private final DoubleSupplier random;
   private final Tracer tracer;
+  private final Metrics metrics;
 
   public DispatchOutbox(
       List<Sink> sinks,
@@ -43,7 +45,8 @@ public final class DispatchOutbox {
       BackoffPolicy backoff,
       Clock clock,
       DoubleSupplier random,
-      Tracer tracer) {
+      Tracer tracer,
+      Metrics metrics) {
     this.sinks = List.copyOf(sinks);
     this.outbox = outbox;
     this.unitOfWork = unitOfWork;
@@ -51,6 +54,7 @@ public final class DispatchOutbox {
     this.clock = clock;
     this.random = random;
     this.tracer = tracer;
+    this.metrics = metrics;
   }
 
   public DispatchOutbox(
@@ -60,20 +64,28 @@ public final class DispatchOutbox {
       BackoffPolicy backoff,
       Clock clock,
       DoubleSupplier random) {
-    this(sinks, outbox, unitOfWork, backoff, clock, random, Tracer.NOOP);
+    this(sinks, outbox, unitOfWork, backoff, clock, random, Tracer.NOOP, Metrics.NOOP);
   }
 
   public DispatchSummary dispatch() {
     DispatchSummary total = DispatchSummary.NONE;
     for (Sink sink : sinks) {
+      DispatchSummary perSink = DispatchSummary.NONE;
       int claimed;
       do {
         Batch batch = unitOfWork.inTransaction(() -> dispatchBatch(sink));
-        total = total.plus(batch.summary());
+        perSink = perSink.plus(batch.summary());
         claimed = batch.claimed();
         // Rows that failed transiently now have a future next_attempt_at, so they are not claimed
         // again in this pass and the loop always terminates.
       } while (claimed > 0 && claimed == sink.maxBatchSize());
+      metrics.dispatched(
+          sink.name(),
+          perSink.delivered(),
+          perSink.failed(),
+          perSink.retrying(),
+          perSink.suppressed());
+      total = total.plus(perSink);
     }
     return total;
   }

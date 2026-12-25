@@ -106,7 +106,7 @@ watchlist file. Every property can be overridden by an environment variable;
 | `watcher.retention.*` | 90d / 14d / 90d | Closed postings / delivered outbox rows / runs. |
 | `watcher.sinks.email.*` | from the watchlist | Recipient, sender, subject prefix, and `digest-cap` (default 10 most recent; older pending postings are suppressed with the reason recorded, and the digest notes the count). |
 | `watcher.assistant.*` | unset | Assistant base URL and HMAC secret for integrated mode (secret via environment only). |
-| `watcher.telemetry.otlp-endpoint` | unset (off) | OTLP/HTTP trace export; locally the `observability` Compose profile. |
+| `watcher.telemetry.otlp-endpoint` | unset (off) | OTLP/HTTP export of traces and metrics; locally the `observability` Compose profile. |
 | `spring.datasource.*` | local Postgres | Use a **direct** (non-pooled) Neon endpoint in the cloud. |
 | `spring.mail.*` | unset | SMTP server. Any server works; Gmail with an app password works. |
 
@@ -291,8 +291,9 @@ HCP Terraform state. One-time setup and first-run steps:
 [ADR 0001](docs/adr/0001-scheduled-job.md) and [ADR 0004](docs/adr/0004-postgres-on-neon.md).
 
 Local integrated demo: `docker compose --profile assistant-stub up` serves a WireMock stub of the
-assistant's internal API; `docker compose --profile observability up` adds Grafana/OTel for
-traces. See the header of [`docker-compose.yml`](docker-compose.yml) for exact commands.
+assistant's internal API; `docker compose --profile observability up` adds Grafana/OTel with
+traces and the "Job posting watcher" dashboard at <http://localhost:3000>. See the header of
+[`docker-compose.yml`](docker-compose.yml) for exact commands.
 
 ### Responsible use
 
@@ -333,3 +334,4 @@ traces. See the header of [`docker-compose.yml`](docker-compose.yml) for exact c
 | [0006](docs/adr/0006-closure-detection-on-complete-fetches.md) | Closure detection only on complete fetches |
 | [0007](docs/adr/0007-hmac-service-to-service-auth.md) | HMAC service-to-service auth to the assistant |
 | [0008](docs/adr/0008-opentelemetry-tracing.md) | OpenTelemetry tracing: span events, links across the outbox |
+| [0009](docs/adr/0009-opentelemetry-metrics-one-export-per-run.md) | OpenTelemetry metrics, exported once per run |

@@ -21,6 +21,7 @@ import ca.salmanfs.watcher.adapters.targets.yaml.InvalidWatchlistException;
 import ca.salmanfs.watcher.adapters.targets.yaml.Watchlist;
 import ca.salmanfs.watcher.adapters.targets.yaml.WatchlistLoader;
 import ca.salmanfs.watcher.adapters.targets.yaml.YamlWatchTargetSource;
+import ca.salmanfs.watcher.adapters.telemetry.otel.OtelMetrics;
 import ca.salmanfs.watcher.adapters.telemetry.otel.OtelTracer;
 import ca.salmanfs.watcher.application.DispatchOutbox;
 import ca.salmanfs.watcher.application.IngestTarget;
@@ -28,6 +29,7 @@ import ca.salmanfs.watcher.application.PruneData;
 import ca.salmanfs.watcher.application.RunWatcher;
 import ca.salmanfs.watcher.application.port.Clock;
 import ca.salmanfs.watcher.application.port.CompanyBoardClient;
+import ca.salmanfs.watcher.application.port.Metrics;
 import ca.salmanfs.watcher.application.port.OutboxRepository;
 import ca.salmanfs.watcher.application.port.PostingRepository;
 import ca.salmanfs.watcher.application.port.RunLock;
@@ -78,6 +80,16 @@ public class WatcherConfiguration {
   OtelTracer otelTracer(WatcherProperties properties) {
     WatcherProperties.Telemetry telemetry = properties.telemetry();
     return new OtelTracer(telemetry.serviceName(), telemetry.otlpEndpoint());
+  }
+
+  /** Off (records nothing) unless an OTLP endpoint is set, like trace export. */
+  @Bean
+  Metrics metrics(WatcherProperties properties) {
+    WatcherProperties.Telemetry telemetry = properties.telemetry();
+    String endpoint = telemetry.otlpEndpoint();
+    return endpoint == null || endpoint.isBlank()
+        ? Metrics.NOOP
+        : new OtelMetrics(telemetry.serviceName(), endpoint);
   }
 
   @Bean
@@ -279,9 +291,10 @@ public class WatcherConfiguration {
       UnitOfWork unitOfWork,
       EnabledSinks sinks,
       Clock clock,
-      OtelTracer tracer) {
+      OtelTracer tracer,
+      Metrics metrics) {
     return new IngestTarget(
-        clients, postings, outbox, targetStates, unitOfWork, sinks.sinks(), clock, tracer);
+        clients, postings, outbox, targetStates, unitOfWork, sinks.sinks(), clock, tracer, metrics);
   }
 
   @Bean
@@ -291,7 +304,8 @@ public class WatcherConfiguration {
       UnitOfWork unitOfWork,
       WatcherProperties properties,
       Clock clock,
-      OtelTracer tracer) {
+      OtelTracer tracer,
+      Metrics metrics) {
     WatcherProperties.Dispatch dispatch = properties.dispatch();
     BackoffPolicy backoff;
     try {
@@ -314,7 +328,8 @@ public class WatcherConfiguration {
         backoff,
         clock,
         () -> ThreadLocalRandom.current().nextDouble(),
-        tracer);
+        tracer,
+        metrics);
   }
 
   @Bean
@@ -344,7 +359,8 @@ public class WatcherConfiguration {
       RunRepository runs,
       OutboxRepository outbox,
       Clock clock,
-      OtelTracer tracer) {
+      OtelTracer tracer,
+      Metrics metrics) {
     return new RunWatcher(
         runLock,
         targetSource,
@@ -354,6 +370,7 @@ public class WatcherConfiguration {
         runs,
         outbox,
         clock,
-        tracer);
+        tracer,
+        metrics);
   }
 }
