@@ -60,11 +60,16 @@ repo's app registration or create a new one; either way it needs:
 - A role assignment that can manage Container Apps Jobs in `rg-job-assist` (Contributor on the
   resource group is the simple option; it is also what the assistant identity effectively has).
 - **Federated credentials** for this repository, one per subject the workflows present:
-  - `repo:salmanfs815/job-posting-watcher:ref:refs/heads/main` (release deploy)
-  - `repo:salmanfs815/job-posting-watcher:pull_request` (Terraform plan on PRs)
-  - `repo:salmanfs815/job-posting-watcher:environment:production` (Terraform apply)
+  - `repo:salmanfs815@11581676/job-posting-watcher@1452203029:ref:refs/heads/main` (release deploy)
+  - `repo:salmanfs815@11581676/job-posting-watcher@1452203029:pull_request` (Terraform plan on PRs)
+  - `repo:salmanfs815@11581676/job-posting-watcher@1452203029:environment:production` (Terraform apply)
 
   Issuer `https://token.actions.githubusercontent.com`, audience `api://AzureADTokenExchange`.
+
+  The numbers are GitHub's immutable owner and repository IDs, and they must be there: this
+  repository's tokens carry the ID form, so a plain `repo:salmanfs815/job-posting-watcher:…`
+  subject does not match and `azure/login` fails. For a fork, look the IDs up with
+  `gh api repos/OWNER/REPO --jq '"\(.owner.login)@\(.owner.id)/\(.name)@\(.id)"'`.
 
 ### 4. GitHub environment, variables and secrets
 
