@@ -60,7 +60,7 @@ repo's app registration or create a new one; either way it needs:
 - A role assignment that can manage Container Apps Jobs in `rg-job-assist` (Contributor on the
   resource group is the simple option; it is also what the assistant identity effectively has).
 - **Federated credentials** for this repository, one per subject the workflows present:
-  - `repo:salmanfs815@11581676/job-posting-watcher@1452203029:ref:refs/heads/main` (release deploy)
+  - `repo:salmanfs815@11581676/job-posting-watcher@1452203029:ref:refs/heads/main` (release deploy, Terraform plan on `main`)
   - `repo:salmanfs815@11581676/job-posting-watcher@1452203029:pull_request` (Terraform plan on PRs)
   - `repo:salmanfs815@11581676/job-posting-watcher@1452203029:environment:production` (Terraform apply)
 
@@ -74,7 +74,8 @@ repo's app registration or create a new one; either way it needs:
 ### 4. GitHub environment, variables and secrets
 
 Create the `production` environment (Settings → Environments) with yourself as required
-reviewer — Terraform applies wait for your approval there.
+reviewer. Terraform applies wait for your approval there; the plan to read first is on the run's
+summary page. A plan without changes ends the run without asking.
 
 Repository **variables** (Settings → Secrets and variables → Actions → Variables):
 
@@ -112,10 +113,10 @@ the first release run publishes it, set the package visibility to **public** (Gi
 1. Merge to `main`. The release workflow publishes `ghcr.io/salmanfs815/job-posting-watcher:<sha>`
    and `:latest`; its deploy step notices the job does not exist yet and skips.
 2. Make the GHCR package public (step 5 above).
-3. The Terraform workflow's apply (also on merge to `main`, gated by the `production`
-   environment approval) creates the job. Check the plan first: it should create exactly one
-   resource, `azurerm_container_app_job.watcher`, and destroy/replace nothing — the workflow
-   refuses to apply a plan that destroys or replaces.
+3. The Terraform workflow (also on merge to `main`) plans, then waits for your `production`
+   approval. Read the plan on the run's summary page first: it should create exactly one resource,
+   `azurerm_container_app_job.watcher`, and destroy/replace nothing. The workflow refuses a plan
+   that destroys or replaces, and applies nothing if the plan changed after you approved it.
 4. Start one execution by hand instead of waiting for the schedule:
 
    ```bash
