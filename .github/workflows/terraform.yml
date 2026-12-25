@@ -162,11 +162,6 @@ jobs:
             grep -E '^(Plan:|No changes\.|Error:)' plan.txt || echo 'Plan did not complete.'
             echo 'EOF'
           } >> "$GITHUB_OUTPUT"
-          # Refuse to go further if the plan would destroy or replace anything.
-          if grep -qE 'must be replaced|will be destroyed' plan.txt; then
-            echo "::error::The plan destroys or replaces resources."
-            exit 1
-          fi
       - name: Comment plan on the pull request
         uses: actions/github-script@v7
         env:
@@ -176,6 +171,11 @@ jobs:
           script: |
             const fs = require("fs");
             let plan = fs.readFileSync("infra/azure/plan.txt", "utf8");
+            // The repository is public: keep account identifiers out of the comment.
+            for (const name of ["ARM_SUBSCRIPTION_ID", "ARM_TENANT_ID", "ARM_CLIENT_ID"]) {
+              const value = process.env[name];
+              if (value) plan = plan.replaceAll(value, `<${name}>`);
+            }
             const limit = 60000;
             if (plan.length > limit) plan = plan.slice(0, limit) + "\n… (truncated, see the workflow log)";
             const marker = "<!-- terraform-plan:azure -->";
@@ -201,6 +201,13 @@ jobs:
             } else {
               await github.rest.issues.createComment({ owner, repo, issue_number, body });
             }
+      # After the comment, so a refused plan can still be read on the pull request.
+      - name: Refuse a destructive plan
+        run: |
+          if grep -qE 'must be replaced|will be destroyed' plan.txt; then
+            echo "::error::The plan destroys or replaces resources."
+            exit 1
+          fi
       - name: Fail if the plan failed
         if: steps.plan.outcome == 'failure'
         run: exit 1

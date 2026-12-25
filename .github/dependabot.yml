@@ -17,6 +17,11 @@ updates:
       interval: weekly
     commit-message:
       prefix: build
+    ignore:
+      # Stay on the Java version the build targets and CI tests (java.version in pom.xml).
+      # Moving to a newer LTS is a deliberate change to all three.
+      - dependency-name: eclipse-temurin
+        update-types: ["version-update:semver-major"]
 
   # Image tags in docker-compose.yml (the docker ecosystem above covers only the Dockerfile).
   - package-ecosystem: docker-compose
@@ -25,6 +30,11 @@ updates:
       interval: weekly
     commit-message:
       prefix: build
+    ignore:
+      # Same major version as Neon and the integration tests. A new major also cannot read an
+      # existing postgres-data volume.
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: /

@@ -77,9 +77,9 @@ variable "cpu" {
 }
 
 variable "memory" {
-  description = "Memory per replica (Container Apps format, e.g. \"1.0Gi\"). The JVM caps its heap at 75% of this."
+  description = "Memory per replica (Container Apps format, e.g. \"1Gi\", spelled the way Azure returns it or every plan shows a change). The JVM caps its heap at 75% of this."
   type        = string
-  default     = "1.0Gi"
+  default     = "1Gi"
 }
 
 # --- Database (Neon free tier, created by hand; see README.md) -------------------------------
